@@ -1,0 +1,900 @@
+<Window x:Class="TransIme.Host.Views.ControlPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TransIME 控制台"
+        Width="1000" Height="680"
+        MinWidth="880" MinHeight="580"
+        Background="#0D1117"
+        Foreground="#E6EDF3"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        FontSize="13"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <!-- ===== Palette ===== -->
+        <SolidColorBrush x:Key="CardBrush" Color="#161B22"/>
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#232B37"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#8B949E"/>
+        <SolidColorBrush x:Key="InputBgBrush" Color="#0D1117"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#30363D"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#58A6FF"/>
+
+        <!-- ===== Typography ===== -->
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#F0F6FC"/>
+        </Style>
+        <Style x:Key="PageSubtitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Margin" Value="0,6,0,20"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#F0F6FC"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="19"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#9DA7B3"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="StatLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#F0F6FC"/>
+            <Setter Property="Margin" Value="0,6,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- ===== Card ===== -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="20,18"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+
+        <!-- ===== Keycap ===== -->
+        <Style x:Key="KeyCap" TargetType="Border">
+            <Setter Property="Background" Value="#21262D"/>
+            <Setter Property="BorderBrush" Value="#3A4250"/>
+            <Setter Property="BorderThickness" Value="1,1,1,2"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="KeyText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#C9D1D9"/>
+        </Style>
+
+        <!-- ===== Buttons ===== -->
+        <Style x:Key="BtnBase" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+            <Setter Property="Background" Value="#238636"/>
+        </Style>
+        <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+            <Setter Property="Background" Value="#1F6FEB"/>
+        </Style>
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+            <Setter Property="Background" Value="#21262D"/>
+            <Setter Property="BorderBrush" Value="#30363D"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource BtnBase}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="#6E2B2B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#FF7B72"/>
+        </Style>
+
+        <!-- ===== Inputs ===== -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource InputBgBrush}"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="CaretBrush" Value="#E6EDF3"/>
+            <Setter Property="SelectionBrush" Value="#388BFD"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#484F58"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#58A6FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="PasswordBox">
+            <Setter Property="Background" Value="{StaticResource InputBgBrush}"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="CaretBrush" Value="#E6EDF3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#484F58"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#58A6FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LogBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#A5D6FF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="SelectionBrush" Value="#388BFD"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ===== Slim ScrollBar ===== -->
+        <Style x:Key="SlimThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="T" Background="#30363D" CornerRadius="4"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="T" Property="Background" Value="#484F58"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SlimThumb}" Margin="2,2"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Height" Value="10"/>
+                    <Setter Property="MinHeight" Value="10"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track" Orientation="Horizontal" IsDirectionReversed="False">
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource SlimThumb}" Margin="2,2"/>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ===== Toggle Switch (CheckBox) ===== -->
+        <Style x:Key="ToggleSwitch" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0"/>
+                            <Border x:Name="Track" Grid.Column="1" Width="42" Height="22" CornerRadius="11"
+                                    Background="#30363D" VerticalAlignment="Center">
+                                <Ellipse x:Name="Knob" Width="16" Height="16" Fill="#C9D1D9"
+                                         HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="#238636"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Margin" Value="0,0,3,0"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ===== Option Card (RadioButton) ===== -->
+        <Style x:Key="OptionCard" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="BorderBrush" Value="#58A6FF"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,12,12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="#161B22" BorderBrush="#232B37"
+                                BorderThickness="1.5" CornerRadius="12" Padding="16,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter Grid.Column="0" VerticalAlignment="Top"/>
+                                <Grid Grid.Column="1" Width="18" Height="18" VerticalAlignment="Top" Margin="12,1,0,0">
+                                    <Ellipse x:Name="Ring" Stroke="#484F58" StrokeThickness="1.5"/>
+                                    <Ellipse x:Name="Dot" Width="9" Height="9" Visibility="Collapsed"
+                                             Fill="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3A4555"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush"
+                                        Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#1A2230"/>
+                                <Setter TargetName="Ring" Property="Stroke"
+                                        Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ===== Segmented Pill (RadioButton) ===== -->
+        <Style x:Key="Pill" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#9DA7B3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="16,7" Margin="0,0,2,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#21262D"/>
+                                <Setter Property="Foreground" Value="#E6EDF3"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1F6FEB"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PillGroup" TargetType="Border">
+            <Setter Property="Background" Value="#0D1117"/>
+            <Setter Property="BorderBrush" Value="#30363D"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <!-- ===== Sidebar Navigation ===== -->
+        <Style x:Key="NavItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="#9DA7B3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Margin="12,2" Padding="12,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="Bar" Grid.Column="0" Width="3" Height="16" CornerRadius="2"
+                                        Background="#58A6FF" Margin="-8,0,9,0" Visibility="Hidden"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <ContentPresenter Grid.Column="2" ContentSource="Header" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#161D2A"/>
+                                <Setter Property="Foreground" Value="#E6EDF3"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1C2533"/>
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="#F0F6FC"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SideNavTabs" TargetType="TabControl">
+            <Setter Property="ItemContainerStyle" Value="{StaticResource NavItem}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="224"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="#111723" BorderBrush="#1F2633" BorderThickness="0,0,1,0">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,24,16,26">
+                                        <Image Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"
+                                               Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="TransIME" FontSize="17" FontWeight="Bold" Foreground="#F0F6FC"/>
+                                            <TextBlock Text="中文译英输入法" FontSize="11.5" Foreground="#8B949E" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,16,18">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center"/>
+                                            <TextBlock Text="后台运行中" FontSize="11.5" Foreground="#7EE787" Margin="8,0,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Text="v0.1.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel IsItemsHost="True"/>
+                                </DockPanel>
+                            </Border>
+                            <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <TabControl x:Name="NavTabs" Style="{StaticResource SideNavTabs}">
+
+        <!-- ================= 概览 ================= -->
+        <TabItem Header="概览" Tag="&#xE80F;">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,28,32,28">
+                    <TextBlock Text="概览" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="TransIME 正在后台运行。点击窗口右上角 × 只会收起到系统托盘，输入法与划词快捷键仍持续可用。"
+                               Style="{StaticResource PageSubtitle}"/>
+
+                    <UniformGrid Columns="2" Margin="0,0,-14,0">
+                        <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                            <StackPanel>
+                                <TextBlock Text="输入引擎" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="EngineBadgeText" Style="{StaticResource StatValue}" Foreground="#79C0FF"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                            <StackPanel>
+                                <TextBlock Text="翻译通道" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="BackendStatusText" Style="{StaticResource StatValue}" Foreground="#F2CC60"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                            <StackPanel>
+                                <TextBlock Text="划词快捷键" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="HotkeyStatusText" Style="{StaticResource StatValue}" Foreground="#7EE787"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                            <StackPanel>
+                                <TextBlock Text="本地英汉词典" Style="{StaticResource StatLabel}"/>
+                                <TextBlock x:Name="DictStatusText" Style="{StaticResource StatValue}" Text="加载中…"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <Border Style="{StaticResource Card}">
+                        <CheckBox x:Name="LaunchAtStartupCheckBox" Style="{StaticResource ToggleSwitch}"
+                                  Checked="LaunchAtStartupChanged" Unchecked="LaunchAtStartupChanged">
+                            <StackPanel>
+                                <TextBlock Text="开机自动启动" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="登录 Windows 后静默常驻右下角系统托盘，不弹出窗口" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <Button DockPanel.Dock="Right" Content="打开记事本试一试" Style="{StaticResource PrimaryButton}"
+                                        Click="OpenNotepad_Click"/>
+                                <TextBlock Text="快速上手" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="230"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Win" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="切换到「TransIME 中文译英输入法」" VerticalAlignment="Center" Margin="0,0,0,12"/>
+
+                                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="1 – 5" Style="{StaticResource KeyText}"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="拼音选词，中文暂存在草稿区，不会提前写入目标应用" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Tab" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Enter" Style="{StaticResource KeyText}"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="将整句中文翻译为英文预览" VerticalAlignment="Center" Margin="0,0,0,12"/>
+
+                                <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Enter" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock x:Name="DirectChineseKeyCapText" Text="Shift + Enter" Style="{StaticResource KeyText}"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="确认英文上屏 / 纯中文原文直接上屏（不翻译）；单击 Shift 切换英文直出" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+
+                                <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + D" Style="{StaticResource KeyText}"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="选中英文后呼出中文释义浮窗（亦可用 Ctrl + Alt + T）" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="PipeInfoText" Style="{StaticResource Hint}" FontSize="11" Foreground="#6E7681"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="4,2,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 翻译通道 ================= -->
+        <TabItem Header="翻译通道" Tag="&#xE8C1;">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,28,32,28">
+                    <TextBlock Text="翻译通道" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="选择中译英输入与英文长句划词所使用的翻译引擎，切换后立即生效。单个英文单词始终优先使用本地词典。"
+                               Style="{StaticResource PageSubtitle}"/>
+
+                    <UniformGrid Columns="2" Margin="0,0,-12,2">
+                        <RadioButton x:Name="BackendLocalNmtRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#F2CC60" Checked="BackendChanged">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="本地离线翻译" Style="{StaticResource CardTitle}"/>
+                                    <Border Background="#3A2F12" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="推荐" FontSize="10.5" Foreground="#F2CC60"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="内置 CTranslate2 模型，无需联网与 API Key，约 80 ms / 句" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendAzureRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#58A6FF" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="Azure 翻译" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="微软 Translator v3，低延迟高质量；需在「云端 API」中配置密钥" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendCloudRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#3FB950" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="OpenAI 兼容大模型" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="DeepSeek / 通义千问 / OpenAI / Gemini / 本机 Ollama 等" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendMockRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#8B949E" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="模拟服务" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="开发调试用，不进行真实翻译，可模拟延迟、失败与乱序" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </UniformGrid>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="开发调试 · 模拟模式" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="仅在选择「模拟服务」时可用，用于验证异步状态机与安全上屏逻辑。" Style="{StaticResource Hint}" Margin="0,4,0,12"/>
+                            <Border Style="{StaticResource PillGroup}">
+                                <StackPanel x:Name="MockModesPanel" Orientation="Horizontal">
+                                    <RadioButton x:Name="ModeNormal" GroupName="MockMode" Content="正常 220ms" IsChecked="True" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeSlow" GroupName="MockMode" Content="慢响应 2.5s" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeFailure" GroupName="MockMode" Content="模拟失败" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeOutOfOrder" GroupName="MockMode" Content="模拟乱序" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 输入方案 ================= -->
+        <TabItem Header="输入方案" Tag="&#xE765;">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,28,32,28">
+                    <TextBlock Text="输入方案" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="基于 librime 与雾凇拼音纯简体词库，切换方案无需重启。" Style="{StaticResource PageSubtitle}"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="SchemaPinyinRadio" GroupName="RimeSchema" Content="简体全拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
+                                    <RadioButton x:Name="SchemaFlypyRadio" GroupName="RimeSchema" Content="小鹤双拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="拼音方案" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="全拼与小鹤双拼共享同一套简体词库和用户词频" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="自定义词库" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="支持 Rime .dict.yaml，或每行「词条 &lt;Tab&gt; 拼音 [&lt;Tab&gt; 权重]」格式的 .txt 词表。导入后自动重新部署，即刻生效。"
+                                       Style="{StaticResource Hint}" Margin="0,4,0,14"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="导入词库…" Style="{StaticResource AccentButton}" Click="ImportRimeDict_Click" Margin="0,0,10,0"/>
+                                <Button Content="打开词库目录" Style="{StaticResource SecondaryButton}" Click="OpenRimeDir_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="纯中文原文直出快捷键" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                            <TextBlock Text="打完中文草稿后按此快捷键，直接将中文原文写入目标应用（不触发翻译），修改后无需重启即时生效。"
+                                       Style="{StaticResource Hint}" Margin="0,0,0,12"/>
+                            <WrapPanel VerticalAlignment="Center">
+                                <ComboBox x:Name="DirectZhModCombo" Width="130" Margin="0,0,10,0" Padding="8,6">
+                                    <ComboBoxItem Content="Shift" Tag="4"/>
+                                    <ComboBoxItem Content="Ctrl" Tag="2"/>
+                                    <ComboBoxItem Content="Ctrl + Shift" Tag="6"/>
+                                </ComboBox>
+                                <TextBlock Text="+" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#8B949E" FontWeight="Bold"/>
+                                <ComboBox x:Name="DirectZhKeyCombo" Width="100" Margin="0,0,12,0" Padding="8,6"/>
+                                <Button Content="应用快捷键" Style="{StaticResource AccentButton}" Click="ApplyDirectChineseHotkey_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="DirectZhHotkeyMessageText" FontSize="12" Foreground="#7EE787" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="输入小贴士" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="-" Style="{StaticResource KeyText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="=" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="拼音输入时翻页候选词" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Backspace" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="标点会自动转为中文标点留在草稿区，可随时退格删除" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 云端 API ================= -->
+        <TabItem Header="云端 API" Tag="&#xE753;">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,28,32,28">
+                    <TextBlock Text="云端 API" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="API Key 通过 Windows DPAPI 以当前用户身份加密保存在本机，不会写入配置文件或日志。"
+                               Style="{StaticResource PageSubtitle}"/>
+
+                    <!-- Azure -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <Button DockPanel.Dock="Right" Content="测试连接" Style="{StaticResource SecondaryButton}" Click="TestAzureConnection_Click"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="9" Height="9" Fill="#58A6FF" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Azure 翻译 (Translator v3)" Style="{StaticResource CardTitle}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="终结点 Endpoint" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="AzureEndpointBox"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="区域 Region" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="AzureRegionBox"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="区域请填写 Azure 门户「密钥和终结点」页中的 Location / Region（如 eastasia）；全球资源可留空。"
+                                       Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- OpenAI compatible + Local Ollama -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="检测本机 Ollama" Style="{StaticResource AccentButton}" Margin="0,0,8,0" Click="DetectOllama_Click"/>
+                                    <Button Content="测试连接" Style="{StaticResource SecondaryButton}" Click="TestOpenAiConnection_Click"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="9" Height="9" Fill="#3FB950" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="OpenAI 兼容协议 / 本机 Ollama" Style="{StaticResource CardTitle}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="接口地址 Base URL" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="BaseUrlBox"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="模型 Model" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="ModelNameBox"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Key & network -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="密钥与网络" Style="{StaticResource CardTitle}" Margin="0,0,0,14"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Azure 翻译密钥（KEY 1 或 KEY 2）" Style="{StaticResource FieldLabel}"/>
+                                    <PasswordBox x:Name="AzureApiKeyBox"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="OpenAI 兼容密钥（本机 Ollama 可留空）" Style="{StaticResource FieldLabel}"/>
+                                    <PasswordBox x:Name="ApiKeyBox"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="ApiKeyStatusText" FontSize="12" Foreground="#7EE787" Margin="0,8,0,14" TextWrapping="Wrap"/>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="14"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="单次超时（秒，3–60）" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TimeoutBox"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="失败重试次数（0–3）" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="RetriesBox"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="清除本机密钥" Style="{StaticResource DangerButton}" Click="DeleteApiKey_Click"/>
+                                <Button Content="保存配置" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="SaveCloudSettings_Click"/>
+                            </DockPanel>
+
+                            <Border Background="#11161F" BorderBrush="#232B37" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
+                                <TextBlock x:Name="CloudTestResultText" Text="保存或测试后，结果会显示在这里。" FontSize="12" Foreground="#D2A8FF" TextWrapping="Wrap"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 划词翻译 ================= -->
+        <TabItem Header="划词翻译" Tag="&#xE82D;">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="32,28,32,28">
+                    <TextBlock Text="划词翻译" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="在任意应用中选中英文，按快捷键即可弹出不抢焦点的中文浮窗。单词走本地 ECDICT 词典，句子走当前翻译通道。"
+                               Style="{StaticResource PageSubtitle}"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="自定义全局划词快捷键" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                            <TextBlock Text="自定义主快捷键（Ctrl + Alt + T 自动保留为备用）。浮窗弹出后按 Esc 或点击浮窗外任意空白处即可自动关闭。"
+                                       Style="{StaticResource Hint}" Margin="0,0,0,12"/>
+                            <WrapPanel VerticalAlignment="Center">
+                                <ComboBox x:Name="HotkeyModCombo" Width="140" Margin="0,0,10,0" Padding="8,6">
+                                    <ComboBoxItem Content="Ctrl + Shift" Tag="6"/>
+                                    <ComboBoxItem Content="Ctrl + Alt" Tag="3"/>
+                                    <ComboBoxItem Content="Alt + Shift" Tag="5"/>
+                                </ComboBox>
+                                <TextBlock Text="+" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#8B949E" FontWeight="Bold"/>
+                                <ComboBox x:Name="HotkeyKeyCombo" Width="90" Margin="0,0,12,0" Padding="8,6"/>
+                                <Button Content="应用快捷键" Style="{StaticResource AccentButton}" Click="ApplySelectionHotkey_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="HotkeyApplyMessageText" FontSize="12" Foreground="#7EE787" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <CheckBox x:Name="ClipboardFallbackCheckBox" Style="{StaticResource ToggleSwitch}"
+                                  Checked="ClipboardFallbackChanged" Unchecked="ClipboardFallbackChanged">
+                            <StackPanel>
+                                <TextBlock Text="剪贴板安全回退" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="当目标应用（如微信）不支持 UI Automation 取文时，临时复制选区并在校验剪贴板序号后恢复原内容，绝不覆盖你新复制的内容。"
+                                           Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="试一试" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="查询" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0"
+                                        Click="TestSelectionLookup_Click"/>
+                                <TextBox x:Name="SelectionTestInput" Text="architecture"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 运行日志 ================= -->
+        <TabItem Header="运行日志" Tag="&#xE7C3;">
+            <Grid Margin="32,28,32,28">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0">
+                    <Button DockPanel.Dock="Right" Content="清空日志" Style="{StaticResource SecondaryButton}" VerticalAlignment="Top"
+                            Click="ClearLogs_Click"/>
+                    <StackPanel>
+                        <TextBlock Text="运行日志" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="仅记录状态与请求编号，不记录你输入的原文与译文。" Style="{StaticResource PageSubtitle}"/>
+                    </StackPanel>
+                </DockPanel>
+                <Border Grid.Row="1" Background="#0A0E14" BorderBrush="#232B37" BorderThickness="1" CornerRadius="12" Padding="14,12">
+                    <TextBox x:Name="LogTextBox" Style="{StaticResource LogBox}" IsReadOnly="True"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+                </Border>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</Window>

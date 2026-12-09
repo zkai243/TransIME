@@ -1,0 +1,795 @@
+using System.IO.Pipes;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using TransIme.Core.Config;
+using TransIme.Core.InputEngine;
+using TransIme.Core.Ipc;
+using TransIme.Core.Protocol;
+using TransIme.Core.Security;
+using TransIme.Core.Selection;
+using TransIme.Core.StateMachine;
+using TransIme.Core.Translation;
+
+namespace TransIme.Core.Tests;
+
+internal static class Program
+{
+    private const uint VK_TAB = 0x09;
+    private const uint VK_RETURN = 0x0D;
+    private const uint VK_ESCAPE = 0x1B;
+    private const uint VK_SPACE = 0x20;
+
+    private static async Task<int> Main()
+    {
+        var tests = new (string Name, Func<Task> Run)[]
+        {
+            ("1. NormalFlow_DoesNotLeakChinese_AndCommitsEnglishExactlyOnce", TestNormalFlowAsync),
+            ("2. Failure_PreservesChineseDraft_AndAllowsRetry", TestFailurePreservesDraftAsync),
+            ("3. CancelDuringSlowTranslation_PreservesDraft_AndDiscardsLateResult", TestCancelDiscardsLateResultAsync),
+            ("4. OutOfOrderResponses_OlderSlowResponseNeverOverwritesNewerPreview", TestOutOfOrderGuardAsync),
+            ("5. ContextChange_BlocksAutoCommit_UntilUserReconfirms", TestContextChangeGuardAsync),
+            ("6. CurrentUserAclNamedPipe_FullRoundtrip", TestNamedPipeRoundtripAsync),
+            ("7. DpapiSecretStore_EncryptsOnDisk_AndRoundtrips", TestDpapiSecretStoreAsync),
+            ("8. OpenAiCompatibleProvider_HandlesOk429And401", TestCloudProviderAsync),
+            ("9. NativeLibrimeEngine_ProducesRealChineseCandidates", TestNativeLibrimeAsync),
+            ("10. EcdictLocalDictionary_LoadsCoreCsv_AndResolvesWordsAndInflections", TestEcdictDictionaryAsync),
+            ("11. SelectionTranslationService_RoutesWordsLocally_AndSentencesToTranslator", TestSelectionRoutingAsync),
+            ("12. ClipboardRestoreGuard_NeverOverwritesUserUpdatedClipboard", TestClipboardRestoreGuardAsync),
+            ("13. AzureTranslatorProvider_SendsOcpApimHeaders_AndParsesV3Response", TestAzureTranslatorAsync),
+            ("14. LocalNmtProvider_TranslatesZhToEn_AndEnToZh_CompletelyOffline", TestLocalNmtOfflineAsync),
+            ("15. SymbolsDuringComposing_NeverLeakToTargetApp_AndBackspaceDeletesSymbol", TestSymbolsAndBackspaceAsync),
+            ("16. ToggleEnglishMode_PassesThroughAllKeys_AndSwitchesBackCleanly", TestToggleEnglishModeAsync),
+            ("17. ShiftEnter_CommitsRawChineseDirectlyWithoutTranslating", TestShiftEnterDirectChineseAsync),
+            ("18. LocalNmtProvider_CancelMidFlight_NeverDesyncsSubsequentTranslation", TestLocalNmtCancelResilienceAsync),
+            ("19. MultiChannelDpapi_IsolatesKeys_AndLoopbackOllamaNeedsNoApiKey", TestMultiChannelSecretsAndLoopbackAsync),
+            ("20. CrossWindowSameContextVersion_DifferentHwnd_BlocksBlindAutoCommit", TestHwndCollisionContextGuardAsync),
+            ("21. LocalNmtProvider_MultiLineParagraphBatching_AndEnglishSpacePreservation", TestLocalNmtParagraphAndSpacingAsync),
+            ("22. UnicodeSurrogatePairBackspace_DeletesCompleteGraphemeWithoutBrokenUtf16", TestUnicodeGraphemeBackspaceAsync),
+        };
+
+        int passed = 0;
+        foreach (var (name, run) in tests)
+        {
+            try
+            {
+                await run();
+                Console.WriteLine($"[PASS] {name}");
+                passed++;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[FAIL] {name}: {ex.Message}");
+                return 1;
+            }
+        }
+
+        Console.WriteLine($"\nAll {passed}/{tests.Length} Phase 1 & Phase 2 acceptance tests PASSED.");
+        return 0;
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static TsfRequest KeyDown(uint vk, long ctx = 1, bool ctrl = false) => new()
+    {
+        Type = "key_down",
+        VkCode = vk,
+        Ctrl = ctrl,
+        ContextVersion = ctx,
+        Hwnd = 1001
+    };
+
+    private static void TypePinyinAndSelect(InputSessionStateMachine sm, string pinyin, long ctx = 1)
+    {
+        foreach (char c in pinyin.ToUpperInvariant())
+        {
+            var r = sm.HandleRequest(KeyDown((uint)c, ctx));
+            Require(r.EatKey, $"Expected letter '{c}' to be eaten");
+            Require(!r.ShouldCommit, "Chinese must NEVER leak prematurely while typing pinyin");
+        }
+
+        var spaceReply = sm.HandleRequest(KeyDown(VK_SPACE, ctx));
+        Require(spaceReply.EatKey, "Expected Space to be eaten");
+        Require(!spaceReply.ShouldCommit, "Selecting Chinese candidate must NEVER commit to target app");
+    }
+
+    private static async Task WaitUntilPhaseAsync(InputSessionStateMachine sm, SessionPhase target, int timeoutMs = 3000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (sm.GetSnapshot().Phase == target) return;
+            await Task.Delay(15);
+        }
+        Require(sm.GetSnapshot().Phase == target, $"Timed out waiting for phase {target}, actual={sm.GetSnapshot().Phase}");
+    }
+
+    private static async Task TestNormalFlowAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 30 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        TypePinyinAndSelect(sm, "nihao");
+        TypePinyinAndSelect(sm, "shijie");
+
+        Require(sm.GetSnapshot().ChineseDraft == "你好世界", "Draft mismatch");
+        var tabReply = sm.HandleRequest(KeyDown(VK_TAB));
+        Require(tabReply.EatKey && !tabReply.ShouldCommit, "Tab should trigger async translate without committing");
+
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+        Require(sm.GetSnapshot().EnglishPreview == "Hello, world.", "Unexpected English preview");
+
+        var enter1 = sm.HandleRequest(KeyDown(VK_RETURN));
+        Require(enter1.ShouldCommit && enter1.CommitText == "Hello, world.", "First Enter must commit English");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must return to Idle after commit");
+
+        var enter2 = sm.HandleRequest(KeyDown(VK_RETURN));
+        Require(!enter2.ShouldCommit && string.IsNullOrEmpty(enter2.CommitText), "Repeated Enter must NOT commit twice");
+    }
+
+    private static async Task TestFailurePreservesDraftAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Failure };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        TypePinyinAndSelect(sm, "nihao");
+        sm.HandleRequest(KeyDown(VK_TAB));
+
+        await WaitUntilPhaseAsync(sm, SessionPhase.Error);
+        Require(sm.GetSnapshot().ChineseDraft == "你好", "Chinese draft must be preserved on error");
+
+        mock.Mode = MockTranslationMode.Normal;
+        mock.NormalDelayMs = 30;
+        sm.HandleRequest(KeyDown(VK_RETURN));
+
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+        Require(sm.GetSnapshot().EnglishPreview.Contains("你好"), "Retry after error should produce preview");
+    }
+
+    private static async Task TestCancelDiscardsLateResultAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Slow, SlowDelayMs = 200 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        TypePinyinAndSelect(sm, "nihao");
+        sm.HandleRequest(KeyDown(VK_TAB));
+        Require(sm.GetSnapshot().Phase == SessionPhase.Translating, "Expected Translating");
+
+        sm.HandleRequest(KeyDown(VK_ESCAPE));
+        Require(sm.GetSnapshot().Phase == SessionPhase.Composing, "Esc must return to Composing");
+        Require(sm.GetSnapshot().ChineseDraft == "你好", "Esc must preserve Chinese draft");
+
+        await Task.Delay(300);
+        Require(sm.GetSnapshot().Phase == SessionPhase.Composing, "Late result must NOT change phase after cancel");
+        Require(string.IsNullOrEmpty(sm.GetSnapshot().EnglishPreview), "Late result must NOT populate preview");
+    }
+
+    private static async Task TestOutOfOrderGuardAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.OutOfOrder };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        TypePinyinAndSelect(sm, "nihao");
+        sm.HandleRequest(KeyDown(VK_TAB));
+        await Task.Delay(40);
+
+        TypePinyinAndSelect(sm, "shijie");
+        sm.HandleRequest(KeyDown(VK_TAB));
+
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady, timeoutMs: 1200);
+        Require(sm.GetSnapshot().EnglishPreview == "Hello, world.", "Expected newer Request #2 result");
+
+        await Task.Delay(1900);
+        Require(sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "Phase must remain PreviewReady");
+        Require(sm.GetSnapshot().EnglishPreview == "Hello, world.", "Older slow Request #1 must NOT overwrite Request #2");
+    }
+
+    private static async Task TestContextChangeGuardAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 30 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        TypePinyinAndSelect(sm, "nihao", ctx: 10);
+        TypePinyinAndSelect(sm, "shijie", ctx: 10);
+        sm.HandleRequest(KeyDown(VK_TAB, ctx: 10));
+
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+
+        sm.HandleRequest(new TsfRequest
+        {
+            Type = "context_changed",
+            ContextVersion = 11,
+            Hwnd = 2002,
+            Reason = "focus_changed"
+        });
+        Require(sm.GetSnapshot().Phase == SessionPhase.ContextInvalidated, "Context change must invalidate auto-commit");
+
+        var rebindReply = sm.HandleRequest(KeyDown(VK_RETURN, ctx: 11));
+        Require(!rebindReply.ShouldCommit, "First Enter after focus change must NOT blindly commit");
+        Require(sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "First Enter should re-bind to new context");
+
+        var commitReply = sm.HandleRequest(KeyDown(VK_RETURN, ctx: 11));
+        Require(commitReply.ShouldCommit && commitReply.ContextVersion == 11 && commitReply.CommitText == "Hello, world.",
+            "Second Enter after re-bind should commit to new context");
+    }
+
+    private static async Task TestNamedPipeRoundtripAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+        string isolatedPipeName = $"TransImePipe_Test_{Guid.NewGuid():N}";
+        using var server = new NamedPipeServer(sm.HandleRequest, isolatedPipeName);
+        server.Start();
+
+        await Task.Delay(100);
+
+        using var client = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut);
+        await client.ConnectAsync(2000);
+
+        using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+        using var reader = new StreamReader(client, new UTF8Encoding(false), leaveOpen: true);
+
+        async Task<HostReply> SendAsync(TsfRequest req)
+        {
+            await writer.WriteLineAsync(JsonSerializer.Serialize(req));
+            string? line = await reader.ReadLineAsync();
+            Require(line != null, "Pipe server returned null");
+            var reply = JsonSerializer.Deserialize<HostReply>(line!);
+            Require(reply != null, "Failed to deserialize HostReply");
+            return reply!;
+        }
+
+        foreach (char c in "NIHAO")
+        {
+            var r = await SendAsync(new TsfRequest { Type = "key_down", VkCode = c, ContextVersion = 5 });
+            Require(r.EatKey && !r.ShouldCommit, "Pinyin key over pipe must be eaten without committing");
+        }
+
+        var spaceReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_SPACE, ContextVersion = 5 });
+        Require(spaceReply.EatKey && !spaceReply.ShouldCommit, "Space over pipe must select candidate without committing");
+
+        var tabReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_TAB, ContextVersion = 5 });
+        Require(tabReply.EatKey && !tabReply.ShouldCommit, "Tab over pipe must start async translation");
+
+        await Task.Delay(150);
+
+        var enterReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5 });
+        Require(enterReply.ShouldCommit && enterReply.ContextVersion == 5 && enterReply.CommitText.Contains("你好"),
+            "Enter over pipe must return verified English commit");
+    }
+
+    private static Task TestDpapiSecretStoreAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeDpapiTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new DpapiSecretStore(tempDir);
+            Require(!store.HasSecret, "New store should have no secret");
+
+            const string testKey = "sk-test-secret-1234567890";
+            store.SaveApiKey(testKey);
+            Require(store.HasSecret, "Secret should exist after save");
+
+            // Verify on-disk file is encrypted (must NOT contain plaintext key!)
+            string rawDisk = Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(tempDir, "apikey.dpapi")));
+            Require(!rawDisk.Contains(testKey, StringComparison.Ordinal), "DPAPI file must not contain plaintext key");
+
+            Require(store.LoadApiKey() == testKey, "Loaded secret mismatch");
+
+            store.DeleteApiKey();
+            Require(!store.HasSecret && store.LoadApiKey() == null, "Secret should be deleted");
+            return Task.CompletedTask;
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private sealed class StubHttpHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, int, HttpResponseMessage> _responder;
+        private int _calls;
+
+        public StubHttpHandler(Func<HttpRequestMessage, int, HttpResponseMessage> responder)
+        {
+            _responder = responder;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            int call = Interlocked.Increment(ref _calls);
+            return Task.FromResult(_responder(request, call));
+        }
+    }
+
+    private static async Task TestCloudProviderAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeCloudTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var secretStore = new DpapiSecretStore(tempDir);
+            secretStore.SaveApiKey("sk-unit-test");
+
+            var settings = new AppSettings
+            {
+                Backend = TranslationBackendKind.OpenAiCompatible,
+                ApiBaseUrl = "https://mock.local/v1",
+                ModelName = "test-model",
+                TimeoutSeconds = 5,
+                MaxRetries = 1
+            };
+
+            // 1. First call returns 429 rate-limit, retry returns 200 OK
+            var handler = new StubHttpHandler((req, call) =>
+            {
+                Require(req.Headers.Authorization?.Parameter == "sk-unit-test", "Bearer token missing");
+                if (call == 1)
+                {
+                    return new HttpResponseMessage((HttpStatusCode)429) { Content = new StringContent("rate limited") };
+                }
+                string okJson = """{"choices":[{"message":{"content":"Good morning, everyone."}}]}""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(okJson, Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var httpClient = new HttpClient(handler);
+            using var provider = new OpenAiCompatibleTranslationProvider(() => settings, secretStore, httpClient);
+
+            var res = await provider.TranslateAsync(new TranslationRequest(1, "大家早上好", 1), CancellationToken.None);
+            Require(res.Success && res.TranslatedEnglish == "Good morning, everyone.", "Expected retry after 429 to succeed");
+
+            // 2. 401 unauthorized returns clear user-facing error without crashing
+            var unauthHandler = new StubHttpHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            using var unauthClient = new HttpClient(unauthHandler);
+            using var unauthProvider = new OpenAiCompatibleTranslationProvider(() => settings, secretStore, unauthClient);
+            var res401 = await unauthProvider.TranslateAsync(new TranslationRequest(2, "测试", 1), CancellationToken.None);
+            Require(!res401.Success && (res401.ErrorMessage?.Contains("401") ?? false), "Expected HTTP 401 guidance");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static Task TestNativeLibrimeAsync()
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string sharedDataDir = Path.Combine(baseDir, "rime-data");
+        Require(RimeNativeInputEngine.IsAvailable(baseDir), $"rime.dll not found in {baseDir}");
+        Require(Directory.Exists(sharedDataDir), $"rime-data not found in {sharedDataDir}");
+
+        string userDir = Path.Combine(Path.GetTempPath(), "TransImeRimeTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var engine = new RimeNativeInputEngine(sharedDataDir, userDir, "transime_pinyin");
+            foreach (char c in "weiwo")
+            {
+                engine.FeedAsciiLetter(c);
+            }
+
+            Require(engine.Candidates.Count > 0, "librime transime_pinyin returned 0 candidates for 'weiwo'");
+            string? selectedPinyin = engine.SelectCandidate(0);
+            Require(selectedPinyin == "为我", $"Expected Simplified Chinese '为我', got '{selectedPinyin}'");
+
+            // Switch live to Xiaohe Flypy double-pinyin (小鹤双拼): "nihc" -> "你好", "wwwo" -> "为我"
+            Require(engine.SwitchSchema("transime_flypy"), "Failed to switch to transime_flypy");
+            foreach (char c in "nihc")
+            {
+                engine.FeedAsciiLetter(c);
+            }
+            string? selectedFlypy = engine.SelectCandidate(0);
+            Require(selectedFlypy == "你好", $"Expected Flypy 'nihc' -> '你好', got '{selectedFlypy}'");
+            Console.WriteLine($"    (librime Simplified Pinyin 'weiwo' -> {selectedPinyin}; Flypy 'nihc' -> {selectedFlypy})");
+            return Task.CompletedTask;
+        }
+        finally
+        {
+            if (Directory.Exists(userDir))
+            {
+                try { Directory.Delete(userDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static Task TestEcdictDictionaryAsync()
+    {
+        string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
+        Require(File.Exists(csvPath), $"ecdict-core.csv not found at {csvPath}");
+
+        var dict = new EcdictLocalDictionary();
+        int count = dict.LoadFromCsv(csvPath);
+        Require(count > 50_000, $"Expected > 50,000 ECDICT entries, got {count}");
+
+        var hello = dict.LookupWord("Hello");
+        Require(hello != null && hello.Translation.Contains("喂") || (hello != null && !string.IsNullOrWhiteSpace(hello.Translation)),
+            "Expected 'Hello' in ECDICT");
+
+        var arch = dict.LookupWord("ARCHITECTURE.");
+        Require(arch != null && arch.Translation.Contains("建筑"), "Expected 'architecture' in ECDICT");
+
+        var running = dict.LookupWord("running");
+        Require(running != null && !string.IsNullOrWhiteSpace(running.Translation), "Expected inflected 'running' lookup");
+
+        var studies = dict.LookupWord("studies");
+        Require(studies != null && !string.IsNullOrWhiteSpace(studies.Translation), "Expected inflected 'studies' lookup");
+
+        Require(dict.LookupWord("hello world") == null, "Multi-word phrase must NOT match single-word lookup");
+        Console.WriteLine($"    (ECDICT loaded {count:N0} entries; 'architecture' -> {arch!.Translation.Split('\n')[0]})");
+        return Task.CompletedTask;
+    }
+
+    private static async Task TestSelectionRoutingAsync()
+    {
+        string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
+        var dict = new EcdictLocalDictionary();
+        dict.LoadFromCsv(csvPath);
+
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 15 };
+        var svc = new SelectionTranslationService(dict, mock);
+
+        // Single word -> local ECDICT (instant, zero network)
+        var wordRes = await svc.TranslateSelectionAsync("algorithm", CancellationToken.None);
+        Require(wordRes.Success && wordRes.Engine == SelectionSourceEngine.LocalEcdict,
+            "Single word should resolve locally via ECDICT");
+
+        // Sentence -> EN-to-ZH translation service
+        var sentRes = await svc.TranslateSelectionAsync("This is a test sentence.", CancellationToken.None);
+        Require(sentRes.Success && sentRes.Engine == SelectionSourceEngine.CloudOrMockEnToZh &&
+                sentRes.ChineseResult.Contains("[模拟英译中]"),
+            "Sentence should route to EN->ZH translation service");
+    }
+
+    private static Task TestClipboardRestoreGuardAsync()
+    {
+        Require(SelectionTranslationService.ShouldRestoreClipboard(42, 42),
+            "Should restore clipboard when sequence number is unchanged");
+        Require(!SelectionTranslationService.ShouldRestoreClipboard(42, 43),
+            "Must NOT overwrite clipboard when user modified it externally");
+        Require(!SelectionTranslationService.ShouldRestoreClipboard(0, 0),
+            "Must NOT restore when sequence number is invalid");
+        return Task.CompletedTask;
+    }
+
+    private static async Task TestAzureTranslatorAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeAzureTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var secretStore = new DpapiSecretStore(tempDir);
+            secretStore.SaveApiKey("azure-test-key-001");
+
+            var settings = new AppSettings
+            {
+                Backend = TranslationBackendKind.AzureTranslator,
+                AzureEndpoint = "https://api.cognitive.microsofttranslator.com",
+                AzureRegion = "eastasia",
+                TimeoutSeconds = 5,
+                MaxRetries = 0
+            };
+
+            var handler = new StubHttpHandler((req, _) =>
+            {
+                Require(req.Headers.GetValues("Ocp-Apim-Subscription-Key").First() == "azure-test-key-001",
+                    "Missing Ocp-Apim-Subscription-Key header");
+                Require(req.Headers.GetValues("Ocp-Apim-Subscription-Region").First() == "eastasia",
+                    "Missing Ocp-Apim-Subscription-Region header");
+
+                string uri = req.RequestUri!.ToString();
+                string replyText = uri.Contains("to=en") ? "Hello, world." : "你好，世界。";
+                string okJson = "[{\"translations\":[{\"text\":\"" + replyText + "\",\"to\":\"en\"}]}]";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(okJson, Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var httpClient = new HttpClient(handler);
+            using var azure = new AzureTranslatorProvider(() => settings, secretStore, httpClient);
+
+            var zhToEn = await azure.TranslateAsync(new TranslationRequest(1, "你好世界", 1, TranslationDirection.ZhToEn), CancellationToken.None);
+            Require(zhToEn.Success && zhToEn.TranslatedText == "Hello, world.", "Azure ZH->EN failed");
+
+            var enToZh = await azure.TranslateAsync(new TranslationRequest(2, "Hello, world.", 1, TranslationDirection.EnToZh), CancellationToken.None);
+            Require(enToZh.Success && enToZh.TranslatedText == "你好，世界。", "Azure EN->ZH failed");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static async Task TestLocalNmtOfflineAsync()
+    {
+        using var nmt = new LocalNmtTranslationProvider();
+        Require(nmt.IsModelAvailable, "Local NMT models not found in test output directory");
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var zhToEn = await nmt.TranslateAsync(
+            new TranslationRequest(101, "今天天气很好，我们去散步吧。", 1, TranslationDirection.ZhToEn),
+            CancellationToken.None);
+        long ms1 = sw.ElapsedMilliseconds;
+        Require(zhToEn.Success && !string.IsNullOrWhiteSpace(zhToEn.TranslatedText),
+            $"Offline ZH->EN failed: {zhToEn.ErrorMessage}");
+
+        sw.Restart();
+        var zhToEnWarm = await nmt.TranslateAsync(
+            new TranslationRequest(102, "这是一个完全离线的翻译输入法。", 1, TranslationDirection.ZhToEn),
+            CancellationToken.None);
+        long msWarm = sw.ElapsedMilliseconds;
+        Require(zhToEnWarm.Success && !string.IsNullOrWhiteSpace(zhToEnWarm.TranslatedText) && !zhToEnWarm.TranslatedText.Contains('\u2581'),
+            $"Offline warm ZH->EN failed or contained metaspace: {zhToEnWarm.TranslatedText} / {zhToEnWarm.ErrorMessage}");
+
+        var enToZh = await nmt.TranslateAsync(
+            new TranslationRequest(103, "The weather is nice today.", 1, TranslationDirection.EnToZh),
+            CancellationToken.None);
+        Require(enToZh.Success && !string.IsNullOrWhiteSpace(enToZh.TranslatedText) && !enToZh.TranslatedText.Contains('\u2581'),
+            $"Offline EN->ZH failed or contained metaspace: {enToZh.TranslatedText} / {enToZh.ErrorMessage}");
+
+        Console.WriteLine($"    (Offline NMT cold={ms1}ms, warm={msWarm}ms | ZH->EN: '{zhToEnWarm.TranslatedText}' | EN->ZH: '{enToZh.TranslatedText}')");
+    }
+
+    private static Task TestSymbolsAndBackspaceAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        // Type "nihao" (pinyin active) and press '=' (0xBB) -> must be eaten (paging), NEVER leak to Notepad
+        foreach (char c in "NIHAO")
+        {
+            sm.HandleRequest(KeyDown((uint)c));
+        }
+        var eqWhilePinyin = sm.HandleRequest(KeyDown(0xBB));
+        Require(eqWhilePinyin.EatKey && !eqWhilePinyin.ShouldCommit, "'=' during pinyin must be eaten for paging");
+
+        // Select "你好", then type comma ',' (0xBC) -> must enter ChineseDraft as '，', NOT leak to Notepad
+        sm.HandleRequest(KeyDown(VK_SPACE));
+        var commaReply = sm.HandleRequest(KeyDown(0xBC));
+        Require(commaReply.EatKey && !commaReply.ShouldCommit, "',' during draft must be eaten");
+        Require(sm.GetSnapshot().ChineseDraft == "你好，", $"Expected '你好，', got '{sm.GetSnapshot().ChineseDraft}'");
+
+        // Press Backspace -> must immediately delete '，' while keeping '你好'
+        var bsReply = sm.HandleRequest(KeyDown(0x08));
+        Require(bsReply.EatKey && !bsReply.ShouldCommit, "Backspace must be eaten");
+        Require(sm.GetSnapshot().ChineseDraft == "你好", $"Expected '你好' after Backspace, got '{sm.GetSnapshot().ChineseDraft}'");
+        return Task.CompletedTask;
+    }
+
+    private static Task TestToggleEnglishModeAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        // Toggle to English mode via Shift-tap ("toggle_ascii_mode")
+        sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 1 });
+        Require(sm.IsEnglishDirectMode, "Expected English direct mode after toggle");
+
+        // All English letters, space, Enter must pass through untouched (EatKey == false)
+        var aReply = sm.HandleRequest(KeyDown('A'));
+        Require(!aReply.EatKey && !aReply.ShouldCommit, "Letter 'A' in English mode must pass through to target app");
+        var spReply = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(!spReply.EatKey, "Space in English mode must pass through");
+
+        // Toggle back to Chinese->English mode via Ctrl+Space
+        var backReply = sm.HandleRequest(KeyDown(VK_SPACE, ctrl: true));
+        Require(backReply.EatKey && !sm.IsEnglishDirectMode, "Ctrl+Space should switch back to Chinese->English mode");
+
+        // Now 'N' starts Chinese composing again
+        var nReply = sm.HandleRequest(KeyDown('N'));
+        Require(nReply.EatKey && sm.GetSnapshot().Phase == SessionPhase.Composing, "Expected Chinese composing after switching back");
+        return Task.CompletedTask;
+    }
+
+    private static Task TestShiftEnterDirectChineseAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Failure };
+        var settings = new AppSettings(); // default: Shift + Enter
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings);
+
+        TypePinyinAndSelect(sm, "nihao");
+        TypePinyinAndSelect(sm, "shijie");
+
+        var shiftEnter = sm.HandleRequest(new TsfRequest
+        {
+            Type = "key_down",
+            VkCode = VK_RETURN,
+            Shift = true,
+            ContextVersion = 1,
+            Hwnd = 1001
+        });
+
+        Require(shiftEnter.EatKey && shiftEnter.ShouldCommit, "Default Shift+Enter must commit directly");
+        Require(shiftEnter.CommitText == "你好世界", $"Expected raw Chinese '你好世界', got '{shiftEnter.CommitText}'");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must reset to Idle");
+
+        // Now customize shortcut live to Ctrl + J (MOD_CONTROL = 2, VK_J = 0x4A)
+        settings.DirectChineseModifiers = 0x0002;
+        settings.DirectChineseVk = (uint)'J';
+
+        TypePinyinAndSelect(sm, "nihao");
+        var ctrlJ = sm.HandleRequest(new TsfRequest
+        {
+            Type = "key_down",
+            VkCode = (uint)'J',
+            Ctrl = true,
+            ContextVersion = 1,
+            Hwnd = 1001
+        });
+
+        Require(ctrlJ.EatKey && ctrlJ.ShouldCommit && ctrlJ.CommitText == "你好",
+            $"Expected custom Ctrl+J direct Chinese '你好', got '{ctrlJ.CommitText}'");
+        return Task.CompletedTask;
+    }
+
+    private static async Task TestLocalNmtCancelResilienceAsync()
+    {
+        using var nmt = new LocalNmtTranslationProvider();
+        Require(nmt.IsModelAvailable, "Local NMT models not found in test output directory");
+
+        // Warm up zh2en worker
+        var warm = await nmt.TranslateAsync(
+            new TranslationRequest(200, "你好", 1, TranslationDirection.ZhToEn),
+            CancellationToken.None);
+        Require(warm.Success, "Warmup NMT call failed");
+
+        // Trigger a longer ZH->EN translation and cancel mid-flight after 5ms so stdin was sent
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(5));
+        bool wasCancelled = false;
+        try
+        {
+            await nmt.TranslateAsync(
+                new TranslationRequest(
+                    201,
+                    "在复杂的异步输入法系统中，如果用户中途按下取消键，下一句翻译绝对不能读到上一句残留的英文译文。",
+                    1,
+                    TranslationDirection.ZhToEn),
+                cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            wasCancelled = true;
+        }
+
+        // Immediately send a completely different EN->ZH request (id=202) and ensure it receives Chinese, NOT req#201's English!
+        var followUp = await nmt.TranslateAsync(
+            new TranslationRequest(202, "Good morning!", 1, TranslationDirection.EnToZh),
+            CancellationToken.None);
+        Require(followUp.Success && followUp.RequestId == 202, $"Follow-up NMT request failed: {followUp.ErrorMessage}");
+        bool hasCjk = followUp.TranslatedText.Any(ch => ch >= 0x4E00 && ch <= 0x9FFF);
+        Require(hasCjk, $"Desync detected! Expected Chinese for req#202 (cancelled={wasCancelled}), got '{followUp.TranslatedText}'");
+    }
+
+    private static async Task TestMultiChannelSecretsAndLoopbackAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeMultiKeyTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new DpapiSecretStore(tempDir);
+            store.SaveApiKey("sk-openai-111", DpapiSecretStore.ChannelOpenAi);
+            store.SaveApiKey("az-key-222", DpapiSecretStore.ChannelAzure);
+
+            Require(store.LoadApiKey(DpapiSecretStore.ChannelOpenAi) == "sk-openai-111", "OpenAI channel key overwritten");
+            Require(store.LoadApiKey(DpapiSecretStore.ChannelAzure) == "az-key-222", "Azure channel key mismatch");
+
+            // Delete OpenAI key and verify loopback Ollama URL works WITHOUT any API key saved
+            store.DeleteApiKey(DpapiSecretStore.ChannelOpenAi);
+            Require(store.LoadApiKey(DpapiSecretStore.ChannelOpenAi) == null, "OpenAI key should be deleted");
+            Require(store.LoadApiKey(DpapiSecretStore.ChannelAzure) == "az-key-222", "Azure key must remain intact");
+
+            var ollamaSettings = new AppSettings
+            {
+                Backend = TranslationBackendKind.OpenAiCompatible,
+                ApiBaseUrl = "http://127.0.0.1:11434/v1",
+                ModelName = "qwen2.5:7b",
+                TimeoutSeconds = 5,
+                MaxRetries = 0
+            };
+
+            var handler = new StubHttpHandler((req, _) =>
+            {
+                Require(req.Headers.Authorization == null, "Loopback without API key should omit Authorization header");
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"choices":[{"message":{"content":"Hello from local Ollama."}}]}""", Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var http = new HttpClient(handler);
+            using var provider = new OpenAiCompatibleTranslationProvider(() => ollamaSettings, store, http);
+            var res = await provider.TranslateAsync(new TranslationRequest(301, "你好", 1), CancellationToken.None);
+            Require(res.Success && res.TranslatedText == "Hello from local Ollama.", $"Loopback keyless call failed: {res.ErrorMessage}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static async Task TestHwndCollisionContextGuardAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        // Window A: ContextVersion = 5, Hwnd = 1001
+        TypePinyinAndSelect(sm, "nihao", ctx: 5);
+        var tabReply = sm.HandleRequest(KeyDown(VK_TAB, ctx: 5));
+        Require(tabReply.AsciiMode == false && tabReply.SessionActive, "Expected active Chinese session");
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+
+        // User switches to Window B which ALSO happens to have local ContextVersion = 5, but Hwnd = 2002!
+        var enterOtherWindow = sm.HandleRequest(new TsfRequest
+        {
+            Type = "key_down",
+            VkCode = VK_RETURN,
+            ContextVersion = 5,
+            Hwnd = 2002
+        });
+        Require(!enterOtherWindow.ShouldCommit, "Different Hwnd with same ContextVersion must NOT blindly auto-commit");
+        Require(sm.GetSnapshot().Phase == SessionPhase.ContextInvalidated, "Expected ContextInvalidated on Hwnd mismatch");
+
+        // Explicit re-bind + confirm in Window B (ctx=5, Hwnd=2002)
+        var rebind = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5, Hwnd = 2002 });
+        Require(!rebind.ShouldCommit && sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "Expected rebind on first Enter");
+        var confirm = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5, Hwnd = 2002 });
+        Require(confirm.ShouldCommit && confirm.CommitText.Contains("你好"), "Expected commit after explicit rebind");
+    }
+
+    private static async Task TestLocalNmtParagraphAndSpacingAsync()
+    {
+        using var nmt = new LocalNmtTranslationProvider();
+        Require(nmt.IsModelAvailable, "Local NMT models not found in test output directory");
+
+        string paragraph = "The weather is great today. Let us go outside for a walk.\nWelcome to Windows 11 Pro!";
+        var res = await nmt.TranslateAsync(
+            new TranslationRequest(401, paragraph, 1, TranslationDirection.EnToZh),
+            CancellationToken.None);
+
+        Require(res.Success && !string.IsNullOrWhiteSpace(res.TranslatedText), $"Paragraph EN->ZH failed: {res.ErrorMessage}");
+        string[] lines = res.TranslatedText.Split('\n');
+        Require(lines.Length == 2 && !string.IsNullOrWhiteSpace(lines[0]) && !string.IsNullOrWhiteSpace(lines[1]),
+            $"Expected 2 translated lines preserved, got: '{res.TranslatedText}'");
+        if (res.TranslatedText.Contains("Windows", StringComparison.OrdinalIgnoreCase) &&
+            res.TranslatedText.Contains("11", StringComparison.Ordinal))
+        {
+            Require(res.TranslatedText.Contains("Windows 11", StringComparison.OrdinalIgnoreCase),
+                $"Expected space preserved between 'Windows' and '11', got: '{res.TranslatedText}'");
+        }
+    }
+
+    private sealed class SurrogateTestInputEngine : IChineseInputEngine
+    {
+        private string _buf = string.Empty;
+        public string EngineName => "SurrogateStub";
+        public string PinyinBuffer => _buf;
+        public IReadOnlyList<CandidateItem> Candidates =>
+            string.IsNullOrEmpty(_buf) ? [] : [new CandidateItem("你好🚀", _buf.Length)];
+        public bool FeedAsciiLetter(char c) { _buf += c; return true; }
+        public bool Backspace() { if (_buf.Length == 0) return false; _buf = _buf[..^1]; return true; }
+        public bool PageNext() => false;
+        public bool PagePrev() => false;
+        public string? SelectCandidate(int index) { if (_buf.Length == 0) return null; _buf = string.Empty; return "你好🚀"; }
+        public void Clear() => _buf = string.Empty;
+        public void Dispose() { }
+    }
+
+    private static Task TestUnicodeGraphemeBackspaceAsync()
+    {
+        var mock = new MockTranslationProvider();
+        using var sm = new InputSessionStateMachine(new SurrogateTestInputEngine(), mock);
+
+        sm.HandleRequest(KeyDown('A'));
+        sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(sm.GetSnapshot().ChineseDraft == "你好🚀", $"Expected '你好🚀', got '{sm.GetSnapshot().ChineseDraft}'");
+
+        // Single Backspace must remove the entire 2-char UTF-16 surrogate pair '🚀', leaving valid UTF-16 "你好"
+        sm.HandleRequest(KeyDown(0x08));
+        string afterBs = sm.GetSnapshot().ChineseDraft;
+        Require(afterBs == "你好", $"Expected '你好' after single Backspace on surrogate pair, got '{afterBs}' (len={afterBs.Length})");
+        return Task.CompletedTask;
+    }
+}

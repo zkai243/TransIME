@@ -1,0 +1,378 @@
+using System.Drawing;
+using System.IO;
+using System.Security.Principal;
+using System.Windows;
+using TransIme.Core.Config;
+using TransIme.Core.InputEngine;
+using TransIme.Core.Ipc;
+using TransIme.Core.Security;
+using TransIme.Core.Selection;
+using TransIme.Core.StateMachine;
+using TransIme.Core.Translation;
+using TransIme.Host.Native;
+using TransIme.Host.Views;
+using Forms = System.Windows.Forms;
+
+namespace TransIme.Host;
+
+public partial class App : System.Windows.Application
+{
+    private const long MaxLogFileBytes = 2 * 1024 * 1024; // 2 MB auto-rotation threshold
+
+    private Mutex? _singleInstanceMutex;
+    private bool _ownsSingleInstanceMutex;
+    private EventWaitHandle? _showPanelEvent;
+    private RegisteredWaitHandle? _showPanelWaitRegistration;
+
+    private IChineseInputEngine? _inputEngine;
+    private MockTranslationProvider? _mockTranslator;
+    private OpenAiCompatibleTranslationProvider? _openAiTranslator;
+    private AzureTranslatorProvider? _azureTranslator;
+    private LocalNmtTranslationProvider? _localNmtTranslator;
+    private SwitchableTranslationProvider? _switchableTranslator;
+    private InputSessionStateMachine? _stateMachine;
+    private NamedPipeServer? _pipeServer;
+    private FloatingPreviewWindow? _floatingWindow;
+    private ControlPanelWindow? _controlPanel;
+    private Forms.NotifyIcon? _trayIcon;
+    private bool _isExplicitExit;
+
+    private readonly EcdictLocalDictionary _ecdict = new();
+    private SelectionTranslationService? _selectionService;
+    private SelectionPopupWindow? _selectionPopup;
+    private GlobalHotkeyManager? _hotkeyManager;
+    private CancellationTokenSource? _selectionCts;
+
+    private readonly SettingsStore _settingsStore = new();
+    private readonly DpapiSecretStore _secretStore = new();
+    private AppSettings _settings = new();
+    private readonly object _logFileLock = new();
+    private readonly string _logPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "TransIME",
+        "host.log");
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        bool startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
+        string sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
+        string mutexName = $@"Local\TransIME_SingleInstance_{sid}";
+        string eventName = $@"Local\TransIME_ShowPanel_{sid}";
+
+        _singleInstanceMutex = new Mutex(initiallyOwned: true, mutexName, out _ownsSingleInstanceMutex);
+        if (!_ownsSingleInstanceMutex)
+        {
+            if (!startMinimized)
+            {
+                try
+                {
+                    using var existingEvent = EventWaitHandle.OpenExisting(eventName);
+                    existingEvent.Set();
+                }
+                catch { }
+            }
+            Shutdown();
+            return;
+        }
+
+        _showPanelEvent = new EventWaitHandle(initialState: false, EventResetMode.AutoReset, eventName);
+        _showPanelWaitRegistration = ThreadPool.RegisterWaitForSingleObject(
+            _showPanelEvent,
+            (_, _) => ShowControlPanel(),
+            state: null,
+            millisecondsTimeOutInterval: -1,
+            executeOnlyOnce: false);
+
+        _settings = _settingsStore.Load();
+        _inputEngine = CreateInputEngine(_settings);
+
+        _mockTranslator = new MockTranslationProvider();
+        _openAiTranslator = new OpenAiCompatibleTranslationProvider(() => _settings, _secretStore);
+        _azureTranslator = new AzureTranslatorProvider(() => _settings, _secretStore);
+        _localNmtTranslator = new LocalNmtTranslationProvider();
+
+        // Out-of-the-box experience: default to LocalNmt when models are bundled; fall back to Mock only in bare dev builds
+        if (_settings.Backend == TranslationBackendKind.LocalNmt && !_localNmtTranslator.IsModelAvailable)
+        {
+            _settings.Backend = TranslationBackendKind.Mock;
+        }
+
+        _switchableTranslator = new SwitchableTranslationProvider(
+            () => _settings, _mockTranslator, _openAiTranslator, _azureTranslator, _localNmtTranslator);
+
+        _stateMachine = new InputSessionStateMachine(_inputEngine, _switchableTranslator, () => _settings);
+        _pipeServer = new NamedPipeServer(_stateMachine.HandleRequest);
+
+        _selectionService = new SelectionTranslationService(_ecdict, _switchableTranslator);
+        _selectionPopup = new SelectionPopupWindow();
+        _hotkeyManager = new GlobalHotkeyManager();
+
+        _selectionPopup.PopupVisibilityChanged += visible => _hotkeyManager.SetEscapeHotkeyActive(visible);
+        _hotkeyManager.EscapePressed += () => _selectionPopup.DismissPopup();
+
+        _floatingWindow = new FloatingPreviewWindow(_stateMachine);
+        _controlPanel = new ControlPanelWindow(
+            _mockTranslator,
+            _openAiTranslator,
+            _azureTranslator,
+            _selectionService,
+            _selectionPopup,
+            _hotkeyManager,
+            _inputEngine,
+            _settingsStore,
+            _secretStore,
+            _settings,
+            _pipeServer.PipeName);
+        MainWindow = _controlPanel;
+        ApplyWindowIcon(_controlPanel);
+
+        // Clicking X hides Control Panel to System Tray instead of killing IME/Hotkey host
+        _controlPanel.Closing += (_, args) =>
+        {
+            if (!_isExplicitExit)
+            {
+                args.Cancel = true;
+                _controlPanel.Hide();
+                Log("ControlPanel hidden to System Tray (IME & selection hotkey remain active).");
+            }
+        };
+
+        InitTrayIcon();
+
+        _stateMachine.SnapshotChanged += snapshot =>
+        {
+            Dispatcher.BeginInvoke(() => _floatingWindow.ApplySnapshot(snapshot));
+        };
+
+        _stateMachine.ModeToggled += (isEnglish, cx, cy, ch) =>
+        {
+            Dispatcher.BeginInvoke(() => _floatingWindow.ShowModeToast(isEnglish, cx, cy, ch));
+        };
+
+        _stateMachine.LogEvent += Log;
+        _pipeServer.LogEvent += Log;
+
+        _pipeServer.Start();
+
+        if (!startMinimized)
+        {
+            _controlPanel.Show();
+        }
+        else
+        {
+            Log("Started silently in System Tray (--minimized).");
+        }
+
+        // Register global EN->ZH selection hotkey from user settings on a dedicated persistent HWND
+        if (_settings.EnableSelectionHotkey)
+        {
+            bool ok = _hotkeyManager.Register(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
+            string statusGesture = ok
+                ? _hotkeyManager.DisplayGesture
+                : $"{_hotkeyManager.DisplayGesture}（注册失败 Win32={_hotkeyManager.LastWin32Error}）";
+            _controlPanel.UpdateHotkeyStatus(ok, statusGesture);
+            _hotkeyManager.HotkeyPressed += OnSelectionHotkeyPressed;
+            Log($"Global hotkey {_hotkeyManager.DisplayGesture} registered={ok} (err={_hotkeyManager.LastWin32Error})");
+        }
+        else
+        {
+            _controlPanel.UpdateHotkeyStatus(false, _hotkeyManager.DisplayGesture + "（已禁用）");
+        }
+
+        // Load ECDICT local dictionary asynchronously
+        _ = Task.Run(() =>
+        {
+            string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
+            int count = _ecdict.LoadFromCsv(csvPath);
+            Dispatcher.BeginInvoke(() =>
+            {
+                _controlPanel.UpdateDictionaryStatus(count);
+                Log($"Loaded ECDICT local dictionary ({count:N0} entries)");
+            });
+        });
+    }
+
+    private void InitTrayIcon()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("打开 TransIME 控制台", null, (_, _) => ShowControlPanel());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("彻底退出 TransIME", null, (_, _) => ExitApplication());
+
+        Icon trayIconImage = SystemIcons.Application;
+        string icoPath = Path.Combine(AppContext.BaseDirectory, "transime.ico");
+        if (File.Exists(icoPath))
+        {
+            try { trayIconImage = new Icon(icoPath); } catch { }
+        }
+
+        _trayIcon = new Forms.NotifyIcon
+        {
+            Icon = trayIconImage,
+            Text = "TransIME（运行中 · Ctrl+Shift+D / Ctrl+Alt+T 划词翻译）",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        _trayIcon.DoubleClick += (_, _) => ShowControlPanel();
+    }
+
+    private static void ApplyWindowIcon(Window window)
+    {
+        string icoPath = Path.Combine(AppContext.BaseDirectory, "transime.ico");
+        if (!File.Exists(icoPath)) return;
+        try
+        {
+            window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute));
+        }
+        catch { }
+    }
+
+    private void ShowControlPanel()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_controlPanel == null) return;
+            _controlPanel.Show();
+            if (_controlPanel.WindowState == WindowState.Minimized)
+            {
+                _controlPanel.WindowState = WindowState.Normal;
+            }
+            _controlPanel.Activate();
+        });
+    }
+
+    private void ExitApplication()
+    {
+        _isExplicitExit = true;
+        Shutdown();
+    }
+
+    private async void OnSelectionHotkeyPressed(uint triggeredVk)
+    {
+        if (_selectionService == null || _selectionPopup == null || _controlPanel == null) return;
+        Log($"Selection hotkey triggered (vk=0x{triggeredVk:X2})");
+
+        try
+        {
+            _selectionCts?.Cancel();
+            _selectionCts?.Dispose();
+            _selectionCts = new CancellationTokenSource();
+            var ct = _selectionCts.Token;
+
+            var capture = await SelectionTextCapturer.CaptureAsync(_settings.EnableClipboardFallback, triggeredVk);
+            if (!capture.Success)
+            {
+                _selectionPopup.ShowCaptureError(capture.FailureReason ?? "未检测到选中文字", capture.AnchorX, capture.AnchorY);
+                Log($"Selection capture failed ({capture.Method})");
+                return;
+            }
+
+            _selectionPopup.ShowLoading(capture.Text, capture.Method, capture.AnchorX, capture.AnchorY);
+            Log($"Selection captured via {capture.Method} (len={capture.Text.Length})");
+
+            var result = await _selectionService.TranslateSelectionAsync(capture.Text, ct);
+            if (!ct.IsCancellationRequested)
+            {
+                _selectionPopup.ShowResult(result, capture.Method, capture.AnchorX, capture.AnchorY);
+                Log($"Selection translated via {result.Engine} (success={result.Success})");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log($"Selection hotkey error: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private void Log(string message)
+    {
+        string line = message.StartsWith('[') ? message : $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
+        _controlPanel?.AppendLog(line);
+        try
+        {
+            lock (_logFileLock)
+            {
+                string dir = Path.GetDirectoryName(_logPath)!;
+                Directory.CreateDirectory(dir);
+
+                var fi = new FileInfo(_logPath);
+                if (fi.Exists && fi.Length >= MaxLogFileBytes)
+                {
+                    string rotatedPath = Path.Combine(dir, "host.old.log");
+                    File.Move(_logPath, rotatedPath, overwrite: true);
+                }
+
+                File.AppendAllText(_logPath, line + Environment.NewLine);
+            }
+        }
+        catch { }
+    }
+
+    private static IChineseInputEngine CreateInputEngine(AppSettings settings)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string sharedDataDir = Path.Combine(baseDir, "rime-data");
+        string userDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "TransIME",
+            "rime-user");
+
+        if (settings.PreferLibrime &&
+            RimeNativeInputEngine.IsAvailable(baseDir) &&
+            Directory.Exists(sharedDataDir))
+        {
+            try
+            {
+                return new RimeNativeInputEngine(sharedDataDir, userDataDir, settings.RimeSchemaId);
+            }
+            catch
+            {
+            }
+        }
+
+        return new BuiltinPinyinEngine();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+        _selectionCts?.Cancel();
+        _selectionCts?.Dispose();
+        _hotkeyManager?.Dispose();
+        _selectionPopup?.Close();
+        _pipeServer?.Dispose();
+        _stateMachine?.Dispose();
+        _openAiTranslator?.Dispose();
+        _azureTranslator?.Dispose();
+        _localNmtTranslator?.Dispose();
+        _floatingWindow?.Close();
+
+        _showPanelWaitRegistration?.Unregister(null);
+        _showPanelEvent?.Dispose();
+
+        if (_singleInstanceMutex != null)
+        {
+            if (_ownsSingleInstanceMutex)
+            {
+                try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+            }
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+        }
+
+        base.OnExit(e);
+        if (_ownsSingleInstanceMutex)
+        {
+            Environment.Exit(0);
+        }
+    }
+}

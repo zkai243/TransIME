@@ -1,0 +1,7 @@
+# Rime user custom dictionary for TransIME
+# Users can import .txt / .dict.yaml files via Control Panel -> 输入方案与词库管理
+---
+name: user_custom
+version: "1.0"
+sort: by_weight
+...

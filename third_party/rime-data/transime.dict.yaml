@@ -1,0 +1,10 @@
+# Rime dictionary - TransIME Simplified Chinese (based on rime-ice)
+---
+name: transime
+version: "2026.12"
+sort: by_weight
+import_tables:
+  - cn_dicts/8105
+  - cn_dicts/base
+  - user_custom
+...

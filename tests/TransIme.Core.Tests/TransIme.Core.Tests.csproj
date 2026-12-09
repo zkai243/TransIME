@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TransIme.Core\TransIme.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\third_party\librime\dist\lib\rime.dll')">
+    <None Include="..\..\third_party\librime\dist\lib\rime.dll" Link="rime.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\third_party\rime-data\default.yaml')">
+    <None Include="..\..\third_party\rime-data\**\*.*" Link="rime-data\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\third_party\ecdict\ecdict-core.csv')">
+    <None Include="..\..\third_party\ecdict\ecdict-core.csv" Link="ecdict\ecdict-core.csv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\src\TransIme.Nmt\nmt_worker.py')">
+    <None Include="..\..\src\TransIme.Nmt\nmt_worker.py" Link="nmt\nmt_worker.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\third_party\nmt-models')">
+    <None Include="..\..\third_party\nmt-models\**\model\*.*" Link="nmt-models\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\third_party\nmt-models\**\sentencepiece.model" Link="nmt-models\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

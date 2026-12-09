@@ -1,0 +1,126 @@
+<Window x:Class="TransIme.Host.Views.FloatingPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        MaxWidth="520"
+        MinWidth="340">
+    <Border Background="#F21E2430"
+            BorderBrush="#4C8EDA"
+            BorderThickness="1.5"
+            CornerRadius="10"
+            Padding="12,10"
+            Margin="6">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.4" Color="Black"/>
+        </Border.Effect>
+        <StackPanel>
+            <!-- Header: Pinyin & Phase Badge -->
+            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                <TextBlock x:Name="PinyinText"
+                           Foreground="#8CC2FF"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"/>
+                <Border x:Name="PhaseBadge"
+                        DockPanel.Dock="Right"
+                        Background="#2A3A52"
+                        CornerRadius="4"
+                        Padding="6,2">
+                    <TextBlock x:Name="PhaseText"
+                               Foreground="#DCE8F8"
+                               FontSize="11"
+                               Text="Composing"/>
+                </Border>
+            </DockPanel>
+
+            <!-- Candidates Row -->
+            <TextBlock x:Name="CandidatesText"
+                       Foreground="#E6EDF3"
+                       FontSize="14"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,6"/>
+
+            <!-- Chinese Draft Box -->
+            <Border Background="#262D3B" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                <StackPanel>
+                    <TextBlock Text="中文草稿（未上屏）" Foreground="#8B98B0" FontSize="10.5"/>
+                    <TextBlock x:Name="ChineseDraftText"
+                               Foreground="#FFFFFF"
+                               FontSize="15"
+                               FontWeight="Medium"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- English Preview Box -->
+            <Border x:Name="EnglishPreviewBorder"
+                    Background="#1B3328"
+                    BorderBrush="#3FB950"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8,6"
+                    Margin="0,0,0,6"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="EnglishLabel" Text="英文预览（按 Enter 确认上屏）" Foreground="#7EE787" FontSize="10.5"/>
+                    <TextBlock x:Name="EnglishPreviewText"
+                               Foreground="#FFFFFF"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Status & Action Bar -->
+            <DockPanel Margin="0,2,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ConfirmButton"
+                            Content="确认上屏"
+                            Focusable="False"
+                            Padding="8,3"
+                            Margin="4,0,0,0"
+                            Background="#238636"
+                            Foreground="White"
+                            BorderThickness="0"
+                            Visibility="Collapsed"
+                            Click="ConfirmButton_Click"/>
+                    <Button x:Name="RetryButton"
+                            Content="重试"
+                            Focusable="False"
+                            Padding="8,3"
+                            Margin="4,0,0,0"
+                            Background="#9E6A03"
+                            Foreground="White"
+                            BorderThickness="0"
+                            Visibility="Collapsed"
+                            Click="RetryButton_Click"/>
+                    <Button x:Name="CancelButton"
+                            Content="取消"
+                            Focusable="False"
+                            Padding="8,3"
+                            Margin="4,0,0,0"
+                            Background="#3B4252"
+                            Foreground="#E5E9F0"
+                            BorderThickness="0"
+                            Click="CancelButton_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="StatusText"
+                           Foreground="#A6B4C8"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,0,8,0"/>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

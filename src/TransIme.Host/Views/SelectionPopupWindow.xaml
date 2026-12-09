@@ -1,0 +1,84 @@
+<Window x:Class="TransIme.Host.Views.SelectionPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        MaxWidth="460"
+        MinWidth="300">
+    <Border Background="#F51C222D"
+            BorderBrush="#3FB950"
+            BorderThickness="1.5"
+            CornerRadius="10"
+            Padding="14,10"
+            Margin="6">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.45" Color="Black"/>
+        </Border.Effect>
+        <StackPanel>
+            <!-- Top Row: Source English + Engine Badge -->
+            <DockPanel Margin="0,0,0,6">
+                <Border DockPanel.Dock="Right" Background="#21352B" CornerRadius="4" Padding="6,2" VerticalAlignment="Top">
+                    <TextBlock x:Name="EngineBadge" Foreground="#7EE787" FontSize="10.5"/>
+                </Border>
+                <TextBlock x:Name="SourceText"
+                           Foreground="#79C0FF"
+                           FontSize="14.5"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           Margin="0,0,8,0"/>
+            </DockPanel>
+
+            <!-- Phonetic / Tag Row -->
+            <TextBlock x:Name="PhoneticText"
+                       Foreground="#A6B4C8"
+                       FontSize="12"
+                       Margin="0,0,0,6"
+                       Visibility="Collapsed"/>
+
+            <!-- Chinese Result (scrollable if very long so Close button is never pushed off-screen) -->
+            <Border Background="#242C3A" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="ResultText"
+                               Foreground="#FFFFFF"
+                               FontSize="14"
+                               TextWrapping="Wrap"
+                               LineHeight="21"/>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Footer -->
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="CopyButton"
+                            Content="复制中文"
+                            Focusable="False"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            Background="#238636"
+                            Foreground="White"
+                            BorderThickness="0"
+                            Click="CopyButton_Click"/>
+                    <Button Content="关闭 (Esc)"
+                            Focusable="False"
+                            Padding="8,3"
+                            Background="#3B4252"
+                            Foreground="#E5E9F0"
+                            BorderThickness="0"
+                            Click="CloseButton_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="MetaText"
+                           Foreground="#8B949E"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0"/>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

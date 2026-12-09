@@ -1,0 +1,58 @@
+# TransIME — Windows 中文整句译英输入法与英汉划词工具
+
+> **版本：`v0.1.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双模运行**
+
+## 一、 核心特性与架构
+
+TransIME 采用 **双进程安全隔离架构**，将注入目标应用的 Windows TSF 输入法薄壳与后台推理/UI 完全解耦：后台异常或卡顿时自动超时降级放行（fail-open），绝不阻塞正常打字。
+
+1. **`src/TransIme.Tsf` (C++20 / Windows TSF COM DLL)**
+   - 注册为 Windows 10 / 11 正式系统输入法（`Win + Space` 切换），支持英文直出与空闲态进程内零 IPC 放行。
+   - 基于 Overlapped 命名管道块读写（60–80 ms 超时保护）、`(ContextVersion, Hwnd)` 双重上下文追踪与 `ITfEditSession` 单次安全上屏。
+   - **双重密码框隐私旁路**：同时识别传统 Win32 `ES_PASSWORD` 与现代浏览器/WPF/WinUI/Electron 的 TSF `GUID_PROP_INPUTSCOPE` (`IS_PASSWORD` / `IS_PRIVATE` / PIN)。
+2. **`src/TransIme.Uia` (C++20 / Native COM `CUIAutomation8`)**
+   - 线程级缓存 `CUIAutomation8` 原生选区取文（支持多段 `TextRangeArray` 拼接，不动剪贴板），规避 .NET 8 托管 UIA 的 `AccessViolationException`。
+3. **`src/TransIme.Core` (.NET 8 核心类库，零第三方 NuGet 依赖)**
+   - **异步翻译状态机 (`InputSessionStateMachine`)**：严格保障中文草稿不提前泄漏、单次上屏幂等锁、乱序丢弃、取消保留草稿、跨窗口防误写与 Unicode 字素簇安全退格。
+   - **输入引擎**：集成 `librime 1.18.0` + 雾凇拼音简体词库，支持 **简体全拼** / **小鹤双拼** 即时热切换与自定义词库导入重部署。
+   - **多通道翻译**：默认内置 **CTranslate2 int8 离线 NMT**（免联网免 API Key，热推理 ~60 ms/句），同时原生适配 **Azure Translator v3**、**OpenAI 兼容接口** 与本机 **Ollama** 一键自动探测。
+   - **安全与词典**：内置 **ECDICT 核心词库（57,841 词条，支持词形还原）**；双通道 API Key 通过 Windows `crypt32.dll` **DPAPI** 当前用户加密存储；命名管道严格限定当前用户 SID ACL。
+4. **`src/TransIme.Host` (.NET 8 WPF 控制台与无焦点浮窗)**
+   - Windows 11 Fluent 暗色控制台、单实例互斥唤醒、系统托盘常驻、开机静默自启（`--minimized`）与日志 2 MB 自动轮转。
+   - `PerMonitorV2` 跨屏异构 DPI 物理像素精准定位 + `WS_EX_NOACTIVATE` 无焦点预览/划词浮窗（自动避让任务栏，剪贴板回退支持文本/HTML/图片/文件列表无损恢复）。
+5. **`src/TransIme.Nmt` (Python / CTranslate2 + SentencePiece)**
+   - 持久化懒加载离线双向翻译子进程（绑定 Windows Job Object 防孤儿进程），支持英译中保留英文专有名词空格及长段落自动分句并行推理。
+
+---
+
+## 二、 默认快捷键速查
+
+| 场景 | 默认快捷键 | 说明 |
+| :--- | :--- | :--- |
+| 切换系统输入法 | `Win + Space` | 切至「TransIME 中文译英输入法」 |
+| 中 / 英直出切换 | 单击 `Shift` 或 `Ctrl + Space` | 英文直出模式下所有按键进程内零延迟透传 |
+| 候选词选词 / 翻页 | `Space` / `1–5` / `-` `=` | 中文与标点积累在草稿区，不提前进入目标软件 |
+| 触发中译英 | `Tab` 或 `Ctrl + Enter` | 异步翻译并在无焦点浮窗显示英文预览 |
+| 确认英文上屏 | `Enter` | 校验窗口句柄与上下文版本后，将英文一次性写入光标处 |
+| 纯中文原文直出 | `Shift + Enter`（可自定义） | 不触发翻译，直接将中文草稿写入目标应用 |
+| 取消预览 / 清空 | `Esc` | 首次取消预览并保留中文草稿；再次清空草稿 |
+| 英文划词译中 | `Ctrl + Shift + D`（可自定义） / `Ctrl + Alt + T` | 单词走本地 ECDICT，长句/段落走当前英译中通道；`Esc` 或点空白处关闭 |
+
+---
+
+## 三、 构建、测试与分发打包
+
+```powershell
+# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部自动化验收与回归测试
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
+
+# 2. 开发环境注册 / 卸载系统输入法（需管理员 UAC 确认）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
+
+# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.1.0-win-x64.zip）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
+
+# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.1.0-win-x64.exe）
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
+```

@@ -1,0 +1,142 @@
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using TransIme.Core.Protocol;
+
+namespace TransIme.Core.Ipc;
+
+/// <summary>
+/// Per-user ACL-restricted local Named Pipe server.
+/// Only the current Windows user SID is permitted to connect.
+/// </summary>
+public sealed class NamedPipeServer : IDisposable
+{
+    private static readonly JsonSerializerOptions WireJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly Func<TsfRequest, HostReply> _handler;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly string _pipeName;
+    private Task? _acceptLoopTask;
+
+    public string PipeName => _pipeName;
+    public event Action<string>? LogEvent;
+
+    public NamedPipeServer(Func<TsfRequest, HostReply> handler, string? customPipeName = null)
+    {
+        _handler = handler;
+        var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
+        _pipeName = string.IsNullOrWhiteSpace(customPipeName) ? $"TransImePipe_{sid}" : customPipeName;
+    }
+
+    public void Start()
+    {
+        _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
+        LogEvent?.Invoke($"NamedPipeServer listening on \\\\.\\pipe\\{_pipeName} (ACL restricted to current user)");
+    }
+
+    private async Task AcceptLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            NamedPipeServerStream? server = null;
+            try
+            {
+                var security = new PipeSecurity();
+                var currentUser = WindowsIdentity.GetCurrent().User;
+                if (currentUser != null)
+                {
+                    security.AddAccessRule(new PipeAccessRule(
+                        currentUser,
+                        PipeAccessRights.FullControl,
+                        AccessControlType.Allow));
+                }
+
+                server = NamedPipeServerStreamAcl.Create(
+                    _pipeName,
+                    PipeDirection.InOut,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous,
+                    inBufferSize: 8192,
+                    outBufferSize: 8192,
+                    pipeSecurity: security);
+
+                await server.WaitForConnectionAsync(ct);
+
+                var connectedPipe = server;
+                server = null;
+                _ = Task.Run(() => HandleClientAsync(connectedPipe, ct), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                server?.Dispose();
+                break;
+            }
+            catch (Exception ex)
+            {
+                server?.Dispose();
+                LogEvent?.Invoke($"Pipe accept error: {ex.Message}");
+                await Task.Delay(200, ct);
+            }
+        }
+    }
+
+    private async Task HandleClientAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        using (pipe)
+        using (var reader = new StreamReader(pipe, new UTF8Encoding(false), leaveOpen: true))
+        using (var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true })
+        {
+            while (!ct.IsCancellationRequested && pipe.IsConnected)
+            {
+                string? line;
+                try
+                {
+                    line = await reader.ReadLineAsync(ct);
+                }
+                catch
+                {
+                    break;
+                }
+
+                if (line == null)
+                {
+                    break;
+                }
+
+                HostReply reply;
+                try
+                {
+                    var req = JsonSerializer.Deserialize<TsfRequest>(line);
+                    reply = req != null ? _handler(req) : new HostReply();
+                }
+                catch
+                {
+                    reply = new HostReply();
+                }
+
+                try
+                {
+                    string json = JsonSerializer.Serialize(reply, WireJsonOptions);
+                    await writer.WriteLineAsync(json);
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

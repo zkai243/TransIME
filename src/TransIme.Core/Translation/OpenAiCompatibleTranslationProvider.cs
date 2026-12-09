@@ -1,0 +1,205 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using TransIme.Core.Config;
+using TransIme.Core.Security;
+
+namespace TransIme.Core.Translation;
+
+/// <summary>
+/// Cloud translation adapter for any OpenAI-compatible /v1/chat/completions endpoint
+/// (OpenAI, DeepSeek, SiliconFlow, Qwen/DashScope, Gemini OpenAI endpoint, Ollama, etc.).
+/// Enforces translation-only output, timeout, transient retry, rate-limit (429) guidance,
+/// and strict cancellation propagation.
+/// </summary>
+public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, IDisposable
+{
+    private const string SystemPromptZhToEn =
+        "You are a professional Chinese-to-English translator. " +
+        "Translate the user's Chinese text into natural, idiomatic English. " +
+        "Preserve numbers, URLs, code snippets, and technical terms accurately. " +
+        "Return ONLY the translated English text with no explanations, no quotes, and no markdown.";
+
+    private const string SystemPromptEnToZh =
+        "You are a professional English-to-Chinese translator. " +
+        "Translate the user's English word, phrase, or sentence into clear, natural Simplified Chinese. " +
+        "Preserve code identifiers, URLs, and numbers accurately. " +
+        "Return ONLY the Simplified Chinese translation with no extra commentary or markdown.";
+
+    private readonly Func<AppSettings> _settingsAccessor;
+    private readonly DpapiSecretStore _secretStore;
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+
+    public string ProviderName => "OpenAI-Compatible Cloud API";
+
+    public OpenAiCompatibleTranslationProvider(
+        Func<AppSettings> settingsAccessor,
+        DpapiSecretStore secretStore,
+        HttpClient? httpClient = null)
+    {
+        _settingsAccessor = settingsAccessor;
+        _secretStore = secretStore;
+        _ownsHttpClient = httpClient == null;
+        _httpClient = httpClient ?? new HttpClient();
+    }
+
+    public async Task<TranslationResult> TranslateAsync(
+        TranslationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var settings = _settingsAccessor();
+        string baseUrl = settings.ApiBaseUrl.Trim().TrimEnd('/');
+        string? apiKey = _secretStore.LoadApiKey(DpapiSecretStore.ChannelOpenAi);
+        bool isLoopback = Uri.TryCreate(baseUrl, UriKind.Absolute, out var parsedUri) && parsedUri.IsLoopback;
+        if (string.IsNullOrWhiteSpace(apiKey) && !isLoopback)
+        {
+            return new TranslationResult(
+                request.RequestId,
+                Success: false,
+                TranslatedText: string.Empty,
+                ErrorMessage: "未配置云端 API Key（请在控制台「云端 API 配置」中保存密钥，草稿已保留）");
+        }
+
+        string endpoint = baseUrl.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)
+            ? baseUrl
+            : $"{baseUrl}/chat/completions";
+
+        int timeoutSec = Math.Clamp(settings.TimeoutSeconds, 3, 60);
+        int maxRetries = Math.Clamp(settings.MaxRetries, 0, 3);
+
+        string systemPrompt = request.Direction == TranslationDirection.EnToZh
+            ? SystemPromptEnToZh
+            : SystemPromptZhToEn;
+
+        var payloadObj = new
+        {
+            model = settings.ModelName,
+            temperature = 0.2,
+            messages = new[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = request.SourceText }
+            }
+        };
+        string payloadJson = JsonSerializer.Serialize(payloadObj);
+
+        string lastError = "未知网络错误";
+
+        for (int attempt = 0; attempt <= maxRetries; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
+
+            using var httpReq = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
+            };
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            }
+
+            try
+            {
+                using var resp = await _httpClient.SendAsync(httpReq, timeoutCts.Token);
+                string body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+
+                if (resp.IsSuccessStatusCode)
+                {
+                    string? translated = ExtractAssistantContent(body);
+                    if (!string.IsNullOrWhiteSpace(translated))
+                    {
+                        return new TranslationResult(request.RequestId, true, translated.Trim());
+                    }
+
+                    return new TranslationResult(
+                        request.RequestId,
+                        false,
+                        string.Empty,
+                        "云端返回内容为空，请重试（草稿已保留）");
+                }
+
+                if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    return new TranslationResult(
+                        request.RequestId,
+                        false,
+                        string.Empty,
+                        $"API 认证失败 (HTTP {(int)resp.StatusCode})，请检查本机密钥与权限（草稿已保留）");
+                }
+
+                if (resp.StatusCode == (HttpStatusCode)429)
+                {
+                    lastError = "云端接口触发限流 (HTTP 429)，请稍后按 Enter 重试（草稿已保留）";
+                    if (attempt < maxRetries)
+                    {
+                        await Task.Delay(500 * (attempt + 1), cancellationToken);
+                        continue;
+                    }
+                    return new TranslationResult(request.RequestId, false, string.Empty, lastError);
+                }
+
+                lastError = $"云端接口异常 (HTTP {(int)resp.StatusCode})，请重试（草稿已保留）";
+                if ((int)resp.StatusCode >= 500 && attempt < maxRetries)
+                {
+                    await Task.Delay(300 * (attempt + 1), cancellationToken);
+                    continue;
+                }
+
+                return new TranslationResult(request.RequestId, false, string.Empty, lastError);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                lastError = $"云端请求超时 ({timeoutSec}s)，请按 Enter 重试或 Esc 返回编辑（草稿已保留）";
+                if (attempt < maxRetries)
+                {
+                    continue;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                lastError = "网络连接失败，请检查网络或接口地址（草稿已保留）";
+                if (attempt < maxRetries)
+                {
+                    await Task.Delay(300, cancellationToken);
+                    continue;
+                }
+            }
+        }
+
+        return new TranslationResult(request.RequestId, false, string.Empty, lastError);
+    }
+
+    private static string? ExtractAssistantContent(string responseJson)
+    {
+        using var doc = JsonDocument.Parse(responseJson);
+        if (doc.RootElement.TryGetProperty("choices", out var choices) &&
+            choices.ValueKind == JsonValueKind.Array &&
+            choices.GetArrayLength() > 0)
+        {
+            var first = choices[0];
+            if (first.TryGetProperty("message", out var msg) &&
+                msg.TryGetProperty("content", out var content))
+            {
+                return content.GetString();
+            }
+        }
+        return null;
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+        {
+            _httpClient.Dispose();
+        }
+    }
+}

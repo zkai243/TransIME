@@ -1,0 +1,64 @@
+; Inno Setup script for TransIME Windows x64 single-file installer
+#define MyAppName "TransIME"
+#define MyAppVersion "0.1.0"
+#define MyAppPublisher "TransIME Open Source"
+#define MyAppExeName "TransIme.Host.exe"
+#define SourceDir "..\release\TransIME-v0.1.0-win-x64"
+
+[Setup]
+AppId={{7F4B2C91-5E8A-4D3B-9C12-6A7E8F90B101}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\{#MyAppName}
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+CloseApplications=yes
+OutputDir=..\release
+OutputBaseFilename=TransIME-Setup-v{#MyAppVersion}-win-x64
+SetupIconFile=..\assets\transime.ico
+UninstallDisplayIcon={app}\transime.ico
+Compression=lzma2/fast
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
+Name: "startup"; Description: "Launch TransIME silently at Windows startup"; GroupDescription: "Startup:"
+
+[Files]
+Source: "{#SourceDir}\TransImeTsf.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "{#SourceDir}\*"; Excludes: "TransImeTsf.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\transime.ico"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\transime.ico"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TransIME"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: startup
+
+[Run]
+; Auto-check .NET 8 Desktop Runtime and register Windows TSF IME DLL
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""if (-not (Test-Path '$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App\8.*') -and (Get-Command winget -ErrorAction SilentlyContinue)) {{ winget install --id Microsoft.DotNet.DesktopRuntime.8 --accept-package-agreements --accept-source-agreements --silent }"""; StatusMsg: "Checking .NET 8 Desktop Runtime..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\TransImeTsf.dll"""; StatusMsg: "Registering TransIME Windows Input Method..."; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "taskkill.exe"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden waituntilterminated; RunOnceId: "KillTransImeHost"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\TransImeTsf.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregTransImeTsf"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/f /im {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

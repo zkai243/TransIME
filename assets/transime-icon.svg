@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A2642"/>
+      <stop offset="55%" stop-color="#111A2E"/>
+      <stop offset="100%" stop-color="#0B1324"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="25%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#58A6FF" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#58A6FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bottomGlow" cx="80%" cy="85%" r="55%">
+      <stop offset="0%" stop-color="#3FB950" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#3FB950" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#79C0FF" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#388BFD" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#3FB950" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A5D6FF"/>
+      <stop offset="100%" stop-color="#58A6FF"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7EE787"/>
+      <stop offset="100%" stop-color="#2EA043"/>
+    </linearGradient>
+    <linearGradient id="bridgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58A6FF"/>
+      <stop offset="100%" stop-color="#3FB950"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Squircle Base -->
+  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="10"/>
+  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#topGlow)"/>
+  <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#bottomGlow)"/>
+
+  <!-- Subtle diagonal glass divider / translation bridge -->
+  <path d="M 118 370 C 175 300, 295 210, 394 142" fill="none" stroke="url(#bridgeGrad)" stroke-width="14" stroke-linecap="round" opacity="0.28"/>
+
+  <!-- Bidirectional luminous translation arcs -->
+  <path d="M 308 112 A 146 146 0 0 1 402 214" fill="none" stroke="url(#bridgeGrad)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M 382 192 L 404 218 L 414 184" fill="none" stroke="#3FB950" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <path d="M 204 400 A 146 146 0 0 1 110 298" fill="none" stroke="url(#bridgeGrad)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M 130 320 L 108 294 L 98 328" fill="none" stroke="#58A6FF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Upper-Left Tile: Stylized "文" -->
+  <text x="172" y="242" text-anchor="middle" font-family="Microsoft YaHei UI, Segoe UI, sans-serif" font-size="178" font-weight="700" fill="url(#cyanGrad)">文</text>
+
+  <!-- Lower-Right Tile: Stylized "A" -->
+  <text x="348" y="408" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="184" font-weight="800" fill="url(#emeraldGrad)">A</text>
+</svg>

@@ -1,0 +1,23 @@
+# .NET & C++ build outputs
+bin/
+obj/
+release/
+*.exe
+*.dll
+*.pdb
+*.o
+*.res.o
+*.user
+.vs/
+
+# Large third-party models & runtimes (distributed via Releases)
+third_party/nmt-models/
+third_party/librime/
+third_party/ecdict/
+third_party/rime-data/*.bin
+python-embed/
+
+# Local secrets & logs
+*.dpapi
+*.log
+settings.json
