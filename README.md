@@ -60,3 +60,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps
 # 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.1.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
+
+---
+
+## 四、 社区与致谢
+
+- 感谢 [LINUX DO](https://linux.do) 社区的支持、交流与反馈！
+- 本项目基于 [MIT License](LICENSE) 开源，第三方词库与离线模型署名详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
