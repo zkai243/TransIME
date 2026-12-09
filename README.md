@@ -2,6 +2,10 @@
 
 > **版本：`v0.1.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双模运行**
 
+<p align="center">
+  <img src="assets/transime-demo.gif" alt="TransIME Demo — 中文整句译英 & 全局英汉划词演示" width="880" />
+</p>
+
 ## 一、 核心特性与架构
 
 TransIME 采用 **双进程安全隔离架构**，将注入目标应用的 Windows TSF 输入法薄壳与后台推理/UI 完全解耦：后台异常或卡顿时自动超时降级放行（fail-open），绝不阻塞正常打字。
