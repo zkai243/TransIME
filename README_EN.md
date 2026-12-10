@@ -1,73 +1,221 @@
-# TransIME — Windows Bidirectional Chinese–English Translation IME & Selection Lookup
+<div align="center">
+  <img src="assets/transime-icon-512.png" alt="TransIME Logo" width="112" height="112" />
+  <h1>TransIME</h1>
+  <p><strong>Native Windows Bidirectional Chinese–English Translation IME & Global Selection Lookup</strong></p>
+  <p>Offline Local NMT & Cloud LLMs · Direct Chinese Typing · On-Demand Bidirectional Translation · Dual-Process Fail-Open Architecture</p>
 
-> **Version: `v0.6.0` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
->
-> **[中文](README.md) | English**
+  <p>
+    <a href="https://github.com/zkai243/TransIME/releases/latest">
+      <img src="https://img.shields.io/github/v/release/zkai243/TransIME?style=flat-square&color=00b4d8&label=Release" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/zkai243/TransIME/actions/workflows/release-windows.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/zkai243/TransIME/release-windows.yml?style=flat-square&label=Windows%20Build" alt="Build Status" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&logo=windows" alt="Platform" />
+    <img src="https://img.shields.io/badge/Stack-C%2B%2B20%20%7C%20.NET%208%20%7C%20TSF-6c5ce7?style=flat-square" alt="Tech Stack" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/github/license/zkai243/TransIME?style=flat-square&color=2ecc71" alt="License" />
+    </a>
+    <a href="https://github.com/zkai243/TransIME/stargazers">
+      <img src="https://img.shields.io/github/stars/zkai243/TransIME?style=flat-square&color=f1c40f" alt="Stars" />
+    </a>
+  </p>
+
+  <p>
+    <a href="README.md">简体中文</a> · <strong>English</strong>
+  </p>
+
+  <p>
+    <a href="#-quick-install">Quick Install</a> •
+    <a href="#-key-features">Key Features</a> •
+    <a href="#-keyboard-shortcuts">Shortcuts</a> •
+    <a href="#-architecture">Architecture</a> •
+    <a href="#-build-from-source">Build from Source</a> •
+    <a href="CHANGELOG.md">Changelog</a>
+  </p>
+</div>
+
+---
 
 <p align="center">
   <img src="assets/transime-demo.gif" alt="TransIME Demo — Bidirectional Chinese–English IME & Global Selection Translation" width="880" />
 </p>
 
-## 1. Key Features & Architecture
-
-TransIME uses a **dual-process isolated architecture** that decouples the lightweight Windows TSF input method shell (injected into target apps) from the background inference & UI host. If the background host is busy or stopped, the TSF shell automatically times out and **fails open**, never blocking normal typing.
-
-1. **`src/TransIme.Tsf` (C++20 / Windows TSF COM DLL)**
-   - Registers as a native Windows 10 / 11 Text Services Framework input method (`Win + Space`), with zero-IPC in-process fast-path passthrough in English direct mode, `Caps Lock`, and idle non-composing keys.
-   - Uses overlapped Named Pipe I/O (60–80 ms timeout protection), dual `(ContextVersion, Hwnd)` context tracking, and atomic `ITfEditSession` commits.
-   - **Dual Password-Field Privacy Bypass**: Automatically detects both classic Win32 `ES_PASSWORD` controls and modern browser / WPF / WinUI / Electron TSF `GUID_PROP_INPUTSCOPE` (`IS_PASSWORD`, `IS_PRIVATE`, PIN).
-2. **`src/TransIme.Uia` (C++20 / Native COM `CUIAutomation8`)**
-   - Thread-cached native `CUIAutomation8` selection capture (multi-range `TextRangeArray` concatenation without touching the clipboard), avoiding `.NET 8` managed UIA `AccessViolationException` issues.
-3. **`src/TransIme.Core` (.NET 8 Class Library, Zero Third-Party NuGet Dependencies)**
-   - **Asynchronous Translation State Machine (`InputSessionStateMachine`)**: Familiar Mainland China Pinyin typing by default (direct Chinese commit on `Space` / `1–5`), plus on-demand bidirectional `ZH → EN` and `EN → ZH` translation with single-commit idempotency, out-of-order response discarding, draft preservation on cancel/error, cross-window commit guards, and Unicode grapheme-safe Backspace.
-   - **Chinese Input Engine**: Powered by `librime 1.18.0` + Rime-Ice Simplified Chinese dictionaries, supporting live hot-switching between **Simplified Full Pinyin** and **Xiaohe Double Pinyin (小鹤双拼)** plus custom dictionary import & redeploy.
-   - **Multi-Backend Translation & Caching**: Ships with **offline CTranslate2 int8 bidirectional NMT** (background dual-direction silent warmup, ~60 ms/sentence), **Azure Translator v3**, **OpenAI-compatible LLMs** (one-click DeepSeek / Qwen / SiliconFlow / OpenAI / Gemini presets, tone styles, automatic `<think>` tag stripping), local **Ollama** auto-detection, and a 256-entry in-memory LRU translation cache.
-   - **Security, Dictionary & Vocabulary Book**: Built-in **ECDICT core dictionary (57,841 entries + offline TTS pronunciation)**, proper-noun **Glossary**, optional **Pangu spacing**, **Per-App Chinese/English mode memory**, and a local searchable **History & Vocabulary Book** with CSV export; API keys encrypted with Windows **DPAPI**.
-4. **`src/TransIme.Host` (.NET 8 WPF Control Panel & Non-Activating Floating UI)**
-   - Windows 11 Fluent dark Control Panel, single-instance activation, System Tray quick-mode switcher, silent startup (`--minimized`), and 2 MB automatic log rotation.
-   - `PerMonitorV2` multi-monitor heterogeneous-DPI positioning + `WS_EX_NOACTIVATE` floating candidate/preview/selection popups with clickable candidates, paging controls, one-click in-place selection replacement, and lossless multi-format clipboard snapshot/restore.
-5. **`src/TransIme.Nmt` (Python / CTranslate2 + SentencePiece)**
-   - Persistent lazy-loaded bidirectional offline NMT worker (bound to a Windows Job Object to prevent orphan processes), preserving spaces around English proper nouns in `EN → ZH` and batching multi-line paragraphs.
+> [!TIP]
+> **🚀 What's New in `v0.6.0`**
+> - **Direct-Commit vs. Draft-First Toggle**: Switch freely between familiar direct Chinese commit (`Space` commits Chinese, `Tab` translates) and the classic real-time sentence translation draft mode.
+> - **Mixed-Language Direction Fix**: Replaced naive CJK presence checks with dominant-language ratio detection (`IsPrimarilyChinese`), fixing English sentences containing a few Chinese words being misrouted to `ZH → EN`.
+> - **Mainstream IME Upgrades**: Added **Fuzzy Pinyin (模糊音)**, **`Ctrl+Shift+F` Simplified ↔ Traditional toggle**, **Date/Time/Weekday (`rq`/`sj`/`xq`) & Emoji smart candidates**, **Horizontal/Vertical bar & 5–9 candidates & 13–18 px font customization**, **UWP/AppContainer pipe ACL**, and a **GitHub auto-update checker**.
+> - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
-## 2. Default Keyboard Shortcuts
+## 📦 Quick Install
+
+Download the latest release from [**GitHub Releases**](https://github.com/zkai243/TransIME/releases/latest) (Windows 10 / 11 x64):
+
+| Package | Filename | Notes |
+| :--- | :--- | :--- |
+| **Installer (Recommended)** | `TransIME-Setup-v0.6.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
+| **Portable ZIP** | `TransIME-v0.6.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+
+After installation, press **`Win + Space`** and select **TransIME** to start typing.
+
+---
+
+## ✨ Key Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⌨️ Native Windows Pinyin Experience</h3>
+      <ul>
+        <li><strong>Native TSF IME</strong>: Powered by <code>librime 1.18.0</code> + Rime-Ice Simplified Chinese dictionaries, with live hot-switching between <strong>Full Pinyin</strong> and <strong>Xiaohe Double Pinyin</strong> plus custom dictionary import.</li>
+        <li><strong>Dual Input Workflows</strong>: Direct Chinese commit by default (<code>Space</code> commits Chinese, <code>Tab</code> translates on demand), or toggle back to real-time sentence draft mode anytime.</li>
+        <li><strong>Everyday IME Utilities</strong>: Supports <strong>Fuzzy Pinyin</strong>, <code>Ctrl+Shift+F</code> <strong>Simplified ↔ Traditional</strong> conversion, <code>rq/sj/xq</code> Date/Time & Emoji smart candidates, and automatic <strong>Pangu spacing</strong>.</li>
+        <li><strong>Per-App Mode Memory</strong>: Remembers English direct mode in IDEs/terminals and Chinese mode in chat/writing apps automatically.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌐 Offline NMT + Cloud LLM Backends</h3>
+      <ul>
+        <li><strong>Local Offline Bidirectional NMT</strong>: Bundled CTranslate2 int8 models with zero API keys required; silent background dual-direction warmup delivers <strong>~60 ms/sentence</strong> warm inference.</li>
+        <li><strong>Cloud & Local LLM Ready</strong>: Built-in support for <strong>Azure Translator v3</strong>, local <strong>Ollama</strong>, and <strong>OpenAI-compatible APIs</strong> (one-click presets for DeepSeek, Qwen, SiliconFlow, OpenAI, and Gemini).</li>
+        <li><strong>Smart Translation Pipeline</strong>: Custom proper-noun <strong>Glossary</strong>, tone presets, automatic <code>&lt;think&gt;</code> tag stripping for reasoning models, and a <strong>256-entry LRU translation cache</strong>.</li>
+        <li><strong><code>EN → ZH</code> Input Mode</strong>: Press <code>Ctrl+Shift+Q</code> to type English sentences, preview Chinese with <code>Tab</code>, and commit with <code>Space</code>.</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔍 Global Selection Lookup & Vocabulary</h3>
+      <ul>
+        <li><strong>Auto Direction Detection</strong>: Accurately classifies English, Chinese, and mixed-language selections without manual switching.</li>
+        <li><strong>In-Place Replace & Offline TTS</strong>: Press <code>Enter</code> on the lookup card to replace selected text in place; includes <strong>ECDICT (57,841 entries)</strong> and <code>🔊</code> offline speech playback.</li>
+        <li><strong>History & Vocabulary Book</strong>: Persistent local history with real-time search, type filtering, starred vocabulary, and <strong>CSV export</strong>.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ Stability, Privacy & Customization</h3>
+      <ul>
+        <li><strong>Customizable Non-Activating UI</strong>: Horizontal/Vertical candidate layout, 5/7/9 candidates per page, 13–18 px font sizing, and <code>PerMonitorV2</code> multi-DPI caret tracking without stealing focus.</li>
+        <li><strong>Dual Password-Field Bypass</strong>: Automatically bypasses both Win32 <code>ES_PASSWORD</code> and modern TSF <code>IS_PASSWORD/IS_PRIVATE/PIN</code> fields inside the target process.</li>
+        <li><strong>Secure & UWP-Ready</strong>: API keys encrypted with Windows <strong>DPAPI</strong>; Named Pipe ACL supports UWP/AppContainer apps; built-in GitHub release update checker.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ⌨️ Keyboard Shortcuts
 
 | Scenario | Default Shortcut | Description |
 | :--- | :--- | :--- |
 | Switch System IME | `Win + Space` | Switch to **TransIME** |
-| Chinese / English Direct Toggle | Tap `Shift` or `Ctrl + Space` | Zero-latency in-process passthrough in English direct mode |
-| Direct Chinese Typing | `Space` / `1–5` / `↑↓←→` / `-` `=` | Commits Chinese directly like standard Chinese IMEs; `Enter` commits raw Pinyin; `Caps Lock` / `Shift + Letter` outputs uppercase English directly |
-| Full-Width / Half-Width Punctuation | `Ctrl + .` | Toggles Chinese full-width vs. English half-width punctuation (`.` and `:` right after digits stay half-width automatically, e.g., `3.14`, `19:30`) |
-| Trigger Translation / Retranslate | `Tab` (customizable) or `Ctrl + Enter` | Translates current Pinyin or draft asynchronously and shows preview; press again while previewing to retranslate |
-| Multi-Clause `ZH → EN` Draft Mode | `Ctrl + Shift + E` | Accumulates Chinese & punctuation in the draft box for full multi-clause sentence translation; press again to exit |
-| `EN → ZH` Input Mode | `Ctrl + Shift + Q` (toggleable in Settings) | Type English directly in the draft box, press `Tab` to preview Chinese, then `Space` to commit; single words support toggling **ECDICT dictionary view** vs. **direct concise translation** |
-| Confirm & Commit Translation | `Space` (or `Enter`) | Verifies window handle & context version, then commits translated text once at the caret |
-| Cancel Preview / Clear Draft | `Esc` | First `Esc` cancels preview while preserving source draft (edit, retranslate, or `Shift + Enter` to commit raw text); second `Esc` clears draft |
-| Global Bidirectional Selection Lookup, Replace & TTS | `Ctrl + Shift + D` (customizable) / `Ctrl + Alt + T` | Auto-detects English (`EN → ZH` / ECDICT) or Chinese (`ZH → EN`) selections; supports one-click **Replace Selection** and offline `🔊` pronunciation |
+| Chinese / English Direct Toggle | Tap `Shift` or `Ctrl + Space` | Zero-latency in-process passthrough in English direct mode & `Caps Lock` |
+| Direct Chinese Typing | `Space` / `1–9` / `↑↓←→` / `-` `=` | Commits Chinese directly by default; `Enter` commits raw Pinyin; `Shift + Letter` outputs uppercase English |
+| Trigger Translation / Retranslate | `Tab` (customizable) or `Ctrl + Enter` | Translates current Pinyin or draft asynchronously; press again while previewing to retranslate |
+| Confirm & Commit Translation | `Space` or `Enter` | Verifies window handle & context version, then commits translated text atomically |
+| Cancel Preview / Clear Draft | `Esc` | First `Esc` cancels preview while keeping source draft (`Shift + Enter` commits raw text); second `Esc` clears draft |
+| Multi-Clause Draft Mode | `Ctrl + Shift + E` | Accumulates multiple Chinese clauses & punctuation for full-sentence translation; press again to exit |
+| `EN → ZH` Input Mode | `Ctrl + Shift + Q` | Type English sentences directly, press `Tab` to preview Chinese, then `Space` to commit |
+| Simplified ↔ Traditional Toggle | `Ctrl + Shift + F` | Switches Simplified / Traditional Chinese output on the fly (displays `繁` badge) |
+| Full-Width / Half-Width Punctuation | `Ctrl + .` | Toggles Chinese/English punctuation (`.` and `:` after digits stay half-width, e.g., `3.14`, `19:30`) |
+| Global Bidirectional Selection Lookup | `Ctrl + Shift + D` / `Ctrl + Alt + T` | Auto-detects `EN → ZH` / `ZH → EN` selections; supports `Enter` in-place replacement & `🔊` offline TTS |
+| Smart Quick Candidates | Type `rq` / `sj` / `xq` / `kaixin` etc. | Surfaces live Date, Time, Weekday, and common Emoji candidates automatically |
 
 ---
 
-## 3. Build, Test & Packaging
+## 🏗️ Architecture
+
+TransIME isolates the lightweight TSF shell injected into target applications from the background inference and UI host. If the host is busy or unavailable, the TSF shell times out within 60–80 ms and **fails open**, never blocking normal typing.
+
+```mermaid
+flowchart LR
+  subgraph TargetApp["Target App Process (Win32 / Electron / UWP)"]
+    TSF["TransIme.Tsf.dll\n(C++20 COM TSF Shell)\nPassword Bypass · Zero-IPC Fast Path"]
+  end
+
+  subgraph HostApp["TransIme.Host.exe (.NET 8 WPF Host)"]
+    Pipe["Overlapped Named Pipe\n(with AppContainer ACL)"]
+    SM["TransIme.Core\nState Machine · 256-entry LRU\nGlossary · Pangu · Vocab Book"]
+    Rime["librime 1.18.0\nRime-Ice · Double Pinyin · Fuzzy"]
+    UIA["TransIme.Uia.dll\n(Native CUIAutomation8)"]
+    UI["Non-Activating UI & Control Panel\nPerMonitorV2 · Tray · Updater"]
+  end
+
+  subgraph Engines["Translation Backends"]
+    NMT["TransIme.Nmt\n(Local CTranslate2 int8\nDual-Direction Warmup)"]
+    Cloud["Azure / OpenAI / DeepSeek\nQwen / Gemini / Ollama"]
+    Dict["ECDICT Local Dictionary\n(57,841 Entries + TTS)"]
+  end
+
+  TSF <-->|"60-80ms Timeout Guard"| Pipe
+  Pipe <--> SM
+  SM <--> Rime
+  SM <--> UIA
+  SM --> UI
+  SM <--> NMT
+  SM <--> Cloud
+  SM <--> Dict
+```
+
+<details>
+<summary><strong>📂 Repository Structure</strong></summary>
+
+```text
+TransIME/
+├── src/
+│   ├── TransIme.Tsf/       # C++20 Windows TSF COM DLL (lightweight IME shell)
+│   ├── TransIme.Uia/       # C++20 native CUIAutomation8 selection capture DLL
+│   ├── TransIme.Core/      # .NET 8 zero-dependency core (state machine, backends, dict, config)
+│   ├── TransIme.Host/      # .NET 8 WPF Control Panel, floating UI, tray & auto-updater
+│   └── TransIme.Nmt/       # Python CTranslate2 + SentencePiece offline NMT worker
+├── tests/
+│   └── TransIme.Core.Tests/# 28 automated acceptance & regression tests
+├── scripts/                # Build, register/unregister & portable packaging scripts
+├── installer/              # Inno Setup 6 installer script
+└── .github/                # CI/CD Windows release workflow & Issue/PR templates
+```
+
+</details>
+
+---
+
+## 🛠️ Build from Source
+
+### Prerequisites
+- Windows 10 / 11 (x64)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- `w64devkit` / MinGW-w64 (`g++` C++20)
+- *(Optional)* [Inno Setup 6](https://jrsoftware.org/isinfo.php) for building the single-file installer
+
+### Commands
 
 ```powershell
-# 1. Build C++ TSF/UIA DLLs + .NET 8 Host + run all 24 automated acceptance & regression tests
+# 1. Build C++ TSF/UIA DLLs + .NET 8 Host + run all 28 automated acceptance & regression tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
 # 2. Register / Unregister the dev TSF IME (requires Administrator UAC)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. Package slimmed portable release & ZIP (release/TransIME-v0.6.0-win-x64.zip)
+# 3. Package portable ZIP (outputs release/TransIME-v0.6.0-win-x64.zip)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.6.0-win-x64.exe)
+# 4. Build Inno Setup 6 installer (outputs release/TransIME-Setup-v0.6.0-win-x64.exe)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 
 ---
 
-## 4. Community & Acknowledgements
+## 🤝 Contributing & Acknowledgements
 
+- Bug reports, feature requests, and Pull Requests are very welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Thanks to the [LINUX DO](https://linux.do) community for feedback, testing, and support!
-- Released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party dictionaries and offline model attributions.
+- Licensed under the [MIT License](LICENSE). Third-party dictionaries and offline model attributions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<div align="center">
+  <sub>If TransIME boosts your bilingual workflow, consider giving it a ⭐ Star!</sub>
+</div>

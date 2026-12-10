@@ -234,9 +234,29 @@ jobs:
           if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
           if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
 
+          $notesFile = "release\release-notes-$tag.md"
+          $hasNotes = $false
+          if (Test-Path "CHANGELOG.md") {
+            $changelog = Get-Content "CHANGELOG.md" -Raw -Encoding UTF8
+            $escapedTag = [regex]::Escape($tag)
+            $pattern = "(?ms)^## \[$escapedTag\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+            $m = [regex]::Match($changelog, $pattern)
+            if ($m.Success -and $m.Groups[1].Value.Trim().Length -gt 0) {
+              $body = $m.Groups[1].Value.Trim()
+              Set-Content -Path $notesFile -Value $body -Encoding UTF8
+              $hasNotes = $true
+            }
+          }
+
           gh release view $tag -R "${{ github.repository }}" 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag -R "${{ github.repository }}" --title "TransIME $tag" --generate-notes
+            if ($hasNotes) {
+              gh release create $tag -R "${{ github.repository }}" --title "TransIME $tag" --notes-file $notesFile
+            } else {
+              gh release create $tag -R "${{ github.repository }}" --title "TransIME $tag" --generate-notes
+            }
+          } elseif ($hasNotes) {
+            gh release edit $tag -R "${{ github.repository }}" --notes-file $notesFile
           }
 
           gh release upload $tag $setupExe $portableZip -R "${{ github.repository }}" --clobber

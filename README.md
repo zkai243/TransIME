@@ -1,73 +1,221 @@
-# TransIME — Windows 中文整句译英输入法与英汉划词工具
+<div align="center">
+  <img src="assets/transime-icon-512.png" alt="TransIME Logo" width="112" height="112" />
+  <h1>TransIME</h1>
+  <p><strong>Windows 原生双向中英翻译输入法 & 全局智能划词工具</strong></p>
+  <p>支持纯本地离线 NMT 与主流云端大模型 · 零延迟中文直出 · 按需一键双向互译 · 双进程安全隔离</p>
 
-> **版本：`v0.6.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
->
-> **中文 | [English](README_EN.md)**
+  <p>
+    <a href="https://github.com/zkai243/TransIME/releases/latest">
+      <img src="https://img.shields.io/github/v/release/zkai243/TransIME?style=flat-square&color=00b4d8&label=Release" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/zkai243/TransIME/actions/workflows/release-windows.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/zkai243/TransIME/release-windows.yml?style=flat-square&label=Windows%20Build" alt="Build Status" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078d4?style=flat-square&logo=windows" alt="Platform" />
+    <img src="https://img.shields.io/badge/Stack-C%2B%2B20%20%7C%20.NET%208%20%7C%20TSF-6c5ce7?style=flat-square" alt="Tech Stack" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/github/license/zkai243/TransIME?style=flat-square&color=2ecc71" alt="License" />
+    </a>
+    <a href="https://github.com/zkai243/TransIME/stargazers">
+      <img src="https://img.shields.io/github/stars/zkai243/TransIME?style=flat-square&color=f1c40f" alt="Stars" />
+    </a>
+  </p>
+
+  <p>
+    <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+  </p>
+
+  <p>
+    <a href="#-快速安装">快速安装</a> •
+    <a href="#-核心亮点">核心亮点</a> •
+    <a href="#-快捷键速查">快捷键速查</a> •
+    <a href="#-双进程安全架构">系统架构</a> •
+    <a href="#-从源码构建">源码构建</a> •
+    <a href="CHANGELOG.md">更新日志</a>
+  </p>
+</div>
+
+---
 
 <p align="center">
   <img src="assets/transime-demo.gif" alt="TransIME Demo — 中文整句译英 & 全局英汉划词演示" width="880" />
 </p>
 
-## 一、 核心特性与架构
-
-TransIME 采用 **双进程安全隔离架构**，将注入目标应用的 Windows TSF 输入法薄壳与后台推理/UI 完全解耦：后台异常或卡顿时自动超时降级放行（fail-open），绝不阻塞正常打字。
-
-1. **`src/TransIme.Tsf` (C++20 / Windows TSF COM DLL)**
-   - 注册为 Windows 10 / 11 正式系统输入法（`Win + Space` 切换），支持英文直出与空闲态进程内零 IPC 放行。
-   - 基于 Overlapped 命名管道块读写（60–80 ms 超时保护）、`(ContextVersion, Hwnd)` 双重上下文追踪与 `ITfEditSession` 单次安全上屏。
-   - **双重密码框隐私旁路**：同时识别传统 Win32 `ES_PASSWORD` 与现代浏览器/WPF/WinUI/Electron 的 TSF `GUID_PROP_INPUTSCOPE` (`IS_PASSWORD` / `IS_PRIVATE` / PIN)。
-2. **`src/TransIme.Uia` (C++20 / Native COM `CUIAutomation8`)**
-   - 线程级缓存 `CUIAutomation8` 原生选区取文（支持多段 `TextRangeArray` 拼接，不动剪贴板），规避 .NET 8 托管 UIA 的 `AccessViolationException`。
-3. **`src/TransIme.Core` (.NET 8 核心类库，零第三方 NuGet 依赖)**
-   - **异步翻译状态机 (`InputSessionStateMachine`)**：严格保障中文草稿不提前泄漏、单次上屏幂等锁、乱序丢弃、取消保留草稿、跨窗口防误写与 Unicode 字素簇安全退格。
-   - **输入引擎**：集成 `librime 1.18.0` + 雾凇拼音简体词库，支持 **简体全拼** / **小鹤双拼** 即时热切换与自定义词库导入重部署。
-   - **多通道翻译与性能**：默认内置 **CTranslate2 int8 离线双向 NMT**（免联网免 API Key，支持后台静默双向预热，热推理 ~60 ms/句），同时原生适配 **Azure Translator v3**、**OpenAI 兼容大模型**（DeepSeek / 通义千问 / 硅基流动 / OpenAI / Gemini 一键预设、风格语气、`<think>` 标签自动清洗）与本机 **Ollama**，内置 256 条内存 LRU 翻译缓存。
-   - **安全、词典与生词本**：内置 **ECDICT 核心词库（57,841 词条，支持词形还原与离线发音）**、专有名词术语表（Glossary）、盘古之白中英自动空格、按应用自动记忆中/英模式、本地翻译历史与生词本（支持实时搜索、筛选与 CSV 导出）；API Key 通过 Windows **DPAPI** 加密存储。
-4. **`src/TransIme.Host` (.NET 8 WPF 控制台与无焦点浮窗)**
-   - Windows 11 Fluent 暗色控制台、单实例互斥唤醒、系统托盘常驻、开机静默自启（`--minimized`）与日志 2 MB 自动轮转。
-   - `PerMonitorV2` 跨屏异构 DPI 物理像素精准定位 + `WS_EX_NOACTIVATE` 无焦点预览/划词浮窗（自动避让任务栏，剪贴板回退支持文本/HTML/图片/文件列表无损恢复）。
-5. **`src/TransIme.Nmt` (Python / CTranslate2 + SentencePiece)**
-   - 持久化懒加载离线双向翻译子进程（绑定 Windows Job Object 防孤儿进程），支持英译中保留英文专有名词空格及长段落自动分句并行推理。
+> [!TIP]
+> **🚀 最新版本 `v0.6.0` 已发布！**
+> - **默认模式自由切换**：新增「默认中文直接上屏 / 原版整句草稿模式」开关，随心切换打字习惯。
+> - **中英混排精准识别**：升级主导语言占比判定，彻底修复英文句子夹带少量汉字时的翻译方向误判。
+> - **输入体验全面对齐主流输入法**：新增 **模糊音**、**`Ctrl+Shift+F` 实时简繁切换**、**日期/时间/星期 (`rq`/`sj`/`xq`) & Emoji 快捷候选**、**横竖排/5–9 候选/字体大小定制**、**UWP 沙箱应用兼容** 以及 **GitHub 自动更新检查**。
+> - 👉 查看完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
 
-## 二、 默认快捷键速查
+## 📦 快速安装
+
+前往 [**GitHub Releases**](https://github.com/zkai243/TransIME/releases/latest) 下载最新版本（支持 Windows 10 / 11 64 位）：
+
+| 安装方式 | 文件名 | 说明 |
+| :--- | :--- | :--- |
+| **一键安装程序（推荐）** | `TransIME-Setup-v0.6.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
+| **绿色便携版** | `TransIME-v0.6.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
+
+安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
+
+---
+
+## ✨ 核心亮点
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⌨️ 旗舰级中文输入体验</h3>
+      <ul>
+        <li><strong>原生 TSF 系统输入法</strong>：集成 <code>librime 1.18.0</code> + 雾凇拼音词库，支持 <strong>简体全拼 / 小鹤双拼</strong> 热切换与自定义词库导入。</li>
+        <li><strong>双模式自由切换</strong>：默认国内输入法习惯（空格直接上屏中文，<code>Tab</code> 按需译英），亦可一键切回原版整句实时译英草稿模式。</li>
+        <li><strong>主流实用增强</strong>：支持 <strong>模糊音</strong>、<code>Ctrl+Shift+F</code> <strong>简繁切换</strong>、<code>rq/sj/xq</code> 日期时间与 Emoji 智能候选、<strong>盘古之白</strong>中英自动空格。</li>
+        <li><strong>按应用记忆状态</strong>：在 IDE/终端自动保持英文直出，切回聊天软件自动恢复中文输入。</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌐 离线 NMT + 云端大模型双向互译</h3>
+      <ul>
+        <li><strong>纯本地离线双向 NMT</strong>：内置 CTranslate2 int8 量化模型，免联网免 Key，后台双方向静默预热，热推理仅 <strong>~60 ms/句</strong>。</li>
+        <li><strong>主流云端引擎全适配</strong>：原生支持 <strong>Azure Translator v3</strong>、<strong>Ollama</strong> 与 <strong>OpenAI 兼容接口</strong>（一键预设 DeepSeek / 通义千问 / 硅基流动 / OpenAI / Gemini）。</li>
+        <li><strong>专业翻译增强</strong>：支持 <strong>专有名词术语表 (Glossary)</strong>、多风格语气预设、推理模型 <code>&lt;think&gt;</code> 自动清洗与 <strong>256 条内存 LRU 缓存</strong>。</li>
+        <li><strong>双向英译中输入</strong>：<code>Ctrl+Shift+Q</code> 开启英译中模式，打英文按 <code>Tab</code> 译中文上屏。</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔍 全局双向划词、词典与生词本</h3>
+      <ul>
+        <li><strong>智能语种判定</strong>：自动区分中/英及中英混排选区，无需手动切换方向。</li>
+        <li><strong>一键原地替换 & 离线发音</strong>：划词卡片支持 <code>Enter</code> 直接替换原文，内置 <strong>ECDICT 57,841 词条词典</strong> 与 <code>🔊</code> 离线 TTS 语音朗读。</li>
+        <li><strong>历史记录与生词本</strong>：自动归档翻译记录，支持实时关键词搜索、按类型筛选、收藏生词与 <strong>CSV 导出</strong>。</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ 极客美学与军工级稳定性</h3>
+      <ul>
+        <li><strong>高度定制无焦点浮窗</strong>：支持横/竖排切换、5/7/9 候选数、13–18 px 字号、<code>PerMonitorV2</code> 异构多屏精准跟随，绝不抢占目标窗口焦点。</li>
+        <li><strong>双重密码框隐私旁路</strong>：自动识别 Win32 <code>ES_PASSWORD</code> 与现代应用 <code>IS_PASSWORD/IS_PRIVATE/PIN</code>，密码输入绝不经过后台进程。</li>
+        <li><strong>安全加密与 UWP 兼容</strong>：API Key 采用 Windows <strong>DPAPI</strong> 本机加密；支持 UWP/AppContainer 沙箱应用与 GitHub 自动更新检查。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ⌨️ 快捷键速查
 
 | 场景 | 默认快捷键 | 说明 |
 | :--- | :--- | :--- |
-| 切换系统输入法 | `Win + Space` | 切至「TransIME 中文译英输入法」 |
-| 中 / 英直出切换 | 单击 `Shift` 或 `Ctrl + Space` | 英文直出模式下所有按键进程内零延迟透传 |
-| 中文选词直接上屏 | `Space` / `1–5` / `↑↓←→` / `-` `=` | 与常规中文输入法一致，选词后直接输出中文上屏；`Enter` 直接上屏拼音；`Shift + 字母` 直接输入大写英文 |
-| 中 / 英标点切换 | `Ctrl + .` | 独立切换中文全角 / 英文半角标点（数字后的 `.` 和 `:` 自动保持半角，如 `3.14`） |
-| 触发中译英 / 重译 | `Tab`（可自定义）或 `Ctrl + Enter` | 输入拼音后按快捷键异步翻译并在浮窗显示英文预览；预览时再按可重译 |
-| 整句中译英草稿模式 | `Ctrl + Shift + E` | 开启后中文与标点累积在草稿区，方便多句带标点整句译英；再按退出 |
-| 英译中输入模式 | `Ctrl + Shift + Q`（可在设置开关） | 直接输入英文句子，按 `Tab` 译为中文后按空格上屏；单词支持切换「附带 ECDICT 词典」或「仅简洁直译」 |
-| 确认译文上屏 | `Space`（`Enter` 亦可） | 校验窗口句柄与上下文版本后，将译文一次性写入光标处 |
-| 取消预览 / 清空 | `Esc` | 预览时首次取消并保留原文草稿（可继续编辑、重译或 `Shift + Enter` 原样上屏）；再次清空 |
-| 双向划词翻译 & 替换 & 发音 | `Ctrl + Shift + D`（可自定义） / `Ctrl + Alt + T` | 自动识别中英文选区（英→中 / 中→英），支持「替换为译文」一键原地替换与 `🔊` 离线发音 |
+| 切换系统输入法 | `Win + Space` | 切至 **TransIME** |
+| 中 / 英直出切换 | 单击 `Shift` 或 `Ctrl + Space` | 英文直出模式与 `Caps Lock` 进程内零延迟透传 |
+| 中文选词与上屏 | `Space` / `1–9` / `↑↓←→` / `-` `=` | 默认直接上屏中文；`Enter` 上屏原始拼音；`Shift + 字母` 直出大写英文 |
+| 触发翻译 / 重译 | `Tab`（可自定义）或 `Ctrl + Enter` | 异步翻译当前输入并在浮窗预览；预览时再按可重译 |
+| 确认译文上屏 | `Space` 或 `Enter` | 校验窗口句柄与上下文版本，单次原子写入光标处 |
+| 取消预览 / 清空 | `Esc` | 首次取消预览并保留草稿（可编辑、重译或 `Shift + Enter` 原样上屏）；再次清空 |
+| 整句草稿模式 | `Ctrl + Shift + E` | 临时开启多句带标点累积草稿模式，整段译英；再按退出 |
+| 英译中输入模式 | `Ctrl + Shift + Q` | 直接打英文句子，按 `Tab` 译为中文，按 `Space` 上屏 |
+| 简 / 繁体实时切换 | `Ctrl + Shift + F` | 实时切换简体/繁体中文输出（浮窗显示 `繁` 徽章） |
+| 中 / 英标点切换 | `Ctrl + .` | 切换全角/半角标点（数字后的 `.` 与 `:` 自动保持半角，如 `3.14`、`19:30`） |
+| 全局双向划词翻译 | `Ctrl + Shift + D` / `Ctrl + Alt + T` | 自动识别中英选区，`Enter` 一键原地替换，支持 `🔊` 离线朗读 |
+| 快捷智能候选 | 输入 `rq` / `sj` / `xq` / `kaixin` 等 | 自动置顶当前日期、时间、星期及常用 Emoji 表情候选 |
 
 ---
 
-## 三、 构建、测试与分发打包
+## 🏗️ 双进程安全架构
+
+TransIME 将注入目标应用的轻量级 TSF 薄壳与后台推理/UI 彻底解耦：任何情况下后台繁忙或未运行，TSF 均在 60–80 ms 内超时自动 **fail-open** 放行，确保绝不卡死目标软件。
+
+```mermaid
+flowchart LR
+  subgraph TargetApp["目标应用进程 (Win32 / Electron / UWP)"]
+    TSF["TransIme.Tsf.dll\n(C++20 COM TSF 薄壳)\n密码框旁路 · 零IPC直出"]
+  end
+
+  subgraph HostApp["TransIme.Host.exe (.NET 8 WPF 后台宿主)"]
+    Pipe["Overlapped Named Pipe\n(含 AppContainer ACL)"]
+    SM["TransIme.Core\n异步状态机 · 256条LRU缓存\n术语表 · 盘古之白 · 生词本"]
+    Rime["librime 1.18.0\n雾凇拼音 · 双拼 · 模糊音"]
+    UIA["TransIme.Uia.dll\n(原生 CUIAutomation8 取词)"]
+    UI["无焦点浮窗 & Fluent 控制台\nPerMonitorV2 · 托盘 · 自动更新"]
+  end
+
+  subgraph Engines["多通道翻译后端"]
+    NMT["TransIme.Nmt\n(本地 CTranslate2 int8\n双向离线预热)"]
+    Cloud["Azure / OpenAI / DeepSeek\nQwen / Gemini / Ollama"]
+    Dict["ECDICT 本地词库\n(57,841 词条 + TTS)"]
+  end
+
+  TSF <-->|"60-80ms 超时保护"| Pipe
+  Pipe <--> SM
+  SM <--> Rime
+  SM <--> UIA
+  SM --> UI
+  SM <--> NMT
+  SM <--> Cloud
+  SM <--> Dict
+```
+
+<details>
+<summary><strong>📂 查看项目目录结构</strong></summary>
+
+```text
+TransIME/
+├── src/
+│   ├── TransIme.Tsf/       # C++20 Windows TSF COM DLL（系统输入法薄壳）
+│   ├── TransIme.Uia/       # C++20 原生 CUIAutomation8 跨进程选区取词 DLL
+│   ├── TransIme.Core/      # .NET 8 零第三方依赖核心库（状态机/翻译通道/词典/配置）
+│   ├── TransIme.Host/      # .NET 8 WPF 控制面板、无焦点浮窗、托盘与自动更新
+│   └── TransIme.Nmt/       # Python CTranslate2 + SentencePiece 本地离线 NMT 进程
+├── tests/
+│   └── TransIme.Core.Tests/# 28 项自动化验收与回归测试套件
+├── scripts/                # 编译、注册、卸载与便携打包 PowerShell 脚本
+├── installer/              # Inno Setup 6 安装程序脚本
+└── .github/                # CI/CD 自动构建发布工作流与 Issue/PR 模板
+```
+
+</details>
+
+---
+
+## 🛠️ 从源码构建
+
+### 环境要求
+- Windows 10 / 11 (x64)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- `w64devkit` / MinGW-w64 (`g++` C++20)
+- （可选）[Inno Setup 6](https://jrsoftware.org/isinfo.php)（用于生成单文件安装程序）
+
+### 编译与打包命令
 
 ```powershell
-# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部自动化验收与回归测试
+# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部 28 项自动化验收与回归测试
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
 # 2. 开发环境注册 / 卸载系统输入法（需管理员 UAC 确认）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.6.0-win-x64.zip）
+# 3. 打包绿色便携版 ZIP（输出至 release/TransIME-v0.6.0-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.6.0-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（输出至 release/TransIME-Setup-v0.6.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 
 ---
 
-## 四、 社区与致谢
+## 🤝 参与贡献与致谢
 
-- 感谢 [LINUX DO](https://linux.do) 社区的支持、交流与反馈！
-- 本项目基于 [MIT License](LICENSE) 开源，第三方词库与离线模型署名详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 欢迎提交 [Issue](https://github.com/zkai243/TransIME/issues) 反馈 Bug 或提出功能建议，也欢迎直接提交 Pull Request，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 感谢 [LINUX DO](https://linux.do) 社区的支持、交流与宝贵建议！
+- 本项目基于 [MIT License](LICENSE) 开源；第三方词库与离线模型署名详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+<div align="center">
+  <sub>如果 TransIME 提升了你的跨语言输入效率，欢迎点一颗 ⭐ Star 支持！</sub>
+</div>

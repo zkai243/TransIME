@@ -1,0 +1,49 @@
+name: "🐛 Bug 报告 / Bug Report"
+description: 反馈程序崩溃、翻译异常、输入法卡顿或界面问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 感谢反馈！请尽量提供完整环境与复现步骤，以便快速定位修复。
+  - type: input
+    id: version
+    attributes:
+      label: TransIME 版本 / Version
+      placeholder: 例如 v0.6.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统与目标应用 / OS & Target App
+      placeholder: 例如 Windows 11 24H2 / VS Code / Chrome / 微信
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 使用的翻译引擎 / Translation Backend
+      options:
+        - 本地离线 NMT (CTranslate2)
+        - Azure Translator v3
+        - OpenAI 兼容大模型 (DeepSeek / Qwen / OpenAI 等)
+        - 本地 Ollama
+        - 与翻译引擎无关
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Description & Steps to Reproduce
+      placeholder: |
+        1. 切换至 TransIME 输入法
+        2. 在某应用中输入...
+        3. 实际表现 vs 预期表现...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或日志片段（可选）/ Screenshots or Logs
+      description: 日志位于 `%LOCALAPPDATA%\TransIME\logs\`，请勿粘贴包含 API Key 的敏感信息。

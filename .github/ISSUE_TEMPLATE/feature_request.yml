@@ -1,0 +1,24 @@
+name: "✨ 功能建议 / Feature Request"
+description: 提出新功能想法、快捷键优化或体验改进建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景 / Motivation
+      placeholder: 描述你在使用过程中遇到的痛点或希望解决的问题...
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望方案 / Proposed Solution
+      placeholder: 描述你希望增加的功能、交互方式或快捷键设计...
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 参考案例或补充说明（可选）/ Additional Context
+      placeholder: 如有竞品参考或截图说明可附在此处
