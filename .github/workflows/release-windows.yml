@@ -183,7 +183,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Failed to extract $archive" }
           }
 
-      - name: Build native DLLs, .NET Host, and run all 22 acceptance tests
+      - name: Build native DLLs, .NET Host, and run all acceptance tests
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
@@ -193,8 +193,8 @@ jobs:
           $tag = "${{ steps.ver.outputs.tag }}"
           # Match package-release.ps1 to the runner's Python 3.12.10 and release tag (keep UTF-8 BOM for Windows PowerShell 5.1)
           $pkgScript = Get-Content .\scripts\package-release.ps1 -Raw -Encoding UTF8
-          $pkgScript = $pkgScript.Replace('$version = "v0.1.0"', '$version = "' + $tag + '"')
-          $pkgScript = $pkgScript.Replace('$pyVerTag = "3.14.0"', '$pyVerTag = "3.12.10"')
+          $pkgScript = $pkgScript -replace '\$version = "v[^"]+"', ('$version = "' + $tag + '"')
+          $pkgScript = $pkgScript -replace '\$pyVerTag = "[^"]+"', '$pyVerTag = "3.12.10"'
           Set-Content -Path .\scripts\package-release.ps1 -Value $pkgScript -Encoding utf8BOM
           powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
@@ -203,8 +203,8 @@ jobs:
         run: |
           $cleanVer = "${{ steps.ver.outputs.clean }}"
           $iss = Get-Content .\installer\TransIME.iss -Raw -Encoding UTF8
-          $iss = $iss.Replace('#define MyAppVersion "0.1.0"', '#define MyAppVersion "' + $cleanVer + '"')
-          $iss = $iss.Replace('#define SourceDir "..\release\TransIME-v0.1.0-win-x64"', '#define SourceDir "..\release\TransIME-v' + $cleanVer + '-win-x64"')
+          $iss = $iss -replace '#define MyAppVersion "[^"]+"', ('#define MyAppVersion "' + $cleanVer + '"')
+          $iss = $iss -replace '#define SourceDir "\.\.\\release\\TransIME-v[^"]+-win-x64"', ('#define SourceDir "..\release\TransIME-v' + $cleanVer + '-win-x64"')
           Set-Content -Path .\installer\TransIME.iss -Value $iss -Encoding utf8BOM
 
           $isccCandidates = @(

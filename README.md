@@ -1,6 +1,6 @@
 # TransIME — Windows 中文整句译英输入法与英汉划词工具
 
-> **版本：`v0.1.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双模运行**
+> **版本：`v0.2.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双模运行**
 
 <p align="center">
   <img src="assets/transime-demo.gif" alt="TransIME Demo — 中文整句译英 & 全局英汉划词演示" width="880" />
@@ -55,10 +55,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.1.0-win-x64.zip）
+# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.2.0-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.1.0-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.2.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

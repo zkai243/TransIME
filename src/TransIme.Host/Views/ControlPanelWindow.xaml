@@ -451,7 +451,7 @@
                                             <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center"/>
                                             <TextBlock Text="后台运行中" FontSize="11.5" Foreground="#7EE787" Margin="8,0,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Text="v0.1.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
+                                        <TextBlock Text="v0.2.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
                                     </StackPanel>
                                     <StackPanel IsItemsHost="True"/>
                                 </DockPanel>
