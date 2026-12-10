@@ -164,7 +164,7 @@ jobs:
           if count <= 50000: raise SystemExit(f"Expected > 50,000 entries, got {count}")
           '@
           $compactScript = Join-Path $dlDir "compact_ecdict.py"
-          Set-Content -Path $compactScript -Value ($compactPy -replace '(?m)^          ', '') -Encoding UTF8
+          Set-Content -Path $compactScript -Value $compactPy -Encoding UTF8
           & python $compactScript $ecdictRaw $ecdictCore
           if ($LASTEXITCODE -ne 0) { throw "Failed to compact ecdict.csv" }
 
@@ -191,21 +191,21 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
-          # Match package-release.ps1 to the runner's Python 3.12.10 and release tag
-          $pkgScript = Get-Content .\scripts\package-release.ps1 -Raw
-          $pkgScript = $pkgScript -replace '\$version = "v0\.1\.0"', "`$version = `"$tag`""
-          $pkgScript = $pkgScript -replace '\$pyVerTag = "3\.14\.0"', '$pyVerTag = "3.12.10"'
-          Set-Content -Path .\scripts\package-release.ps1 -Value $pkgScript -Encoding UTF8
+          # Match package-release.ps1 to the runner's Python 3.12.10 and release tag (keep UTF-8 BOM for Windows PowerShell 5.1)
+          $pkgScript = Get-Content .\scripts\package-release.ps1 -Raw -Encoding UTF8
+          $pkgScript = $pkgScript.Replace('$version = "v0.1.0"', '$version = "' + $tag + '"')
+          $pkgScript = $pkgScript.Replace('$pyVerTag = "3.14.0"', '$pyVerTag = "3.12.10"')
+          Set-Content -Path .\scripts\package-release.ps1 -Value $pkgScript -Encoding utf8BOM
           powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
       - name: Build Inno Setup single-file installer
         shell: pwsh
         run: |
           $cleanVer = "${{ steps.ver.outputs.clean }}"
-          $iss = Get-Content .\installer\TransIME.iss -Raw
-          $iss = $iss -replace '#define MyAppVersion "0\.1\.0"', "#define MyAppVersion `"$cleanVer`""
-          $iss = $iss -replace '#define SourceDir "\.\.\\release\\TransIME-v0\.1\.0-win-x64"', "#define SourceDir `"..\release\TransIME-v$cleanVer-win-x64`""
-          Set-Content -Path .\installer\TransIME.iss -Value $iss -Encoding UTF8
+          $iss = Get-Content .\installer\TransIME.iss -Raw -Encoding UTF8
+          $iss = $iss.Replace('#define MyAppVersion "0.1.0"', '#define MyAppVersion "' + $cleanVer + '"')
+          $iss = $iss.Replace('#define SourceDir "..\release\TransIME-v0.1.0-win-x64"', '#define SourceDir "..\release\TransIME-v' + $cleanVer + '-win-x64"')
+          Set-Content -Path .\installer\TransIME.iss -Value $iss -Encoding utf8BOM
 
           $isccCandidates = @(
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
