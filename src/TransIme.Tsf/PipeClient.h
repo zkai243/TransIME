@@ -30,6 +30,7 @@ public:
         bool ctrl,
         bool shift,
         bool alt,
+        bool capsLock,
         int64_t contextVersion,
         uint64_t hwnd,
         int caretX,

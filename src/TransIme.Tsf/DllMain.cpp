@@ -58,10 +58,12 @@ private:
     LONG m_refCount = 1;
 };
 
-BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID /*lpReserved*/) {
+BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpReserved) {
     if (dwReason == DLL_PROCESS_ATTACH) {
         g_hInst = hInstance;
         DisableThreadLibraryCalls(hInstance);
+    } else if (dwReason == DLL_PROCESS_DETACH && lpReserved == nullptr) {
+        UnregisterClassW(L"TransImeTsfPollWindowClass", g_hInst);
     }
     return TRUE;
 }

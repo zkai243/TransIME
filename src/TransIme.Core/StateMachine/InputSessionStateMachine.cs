@@ -33,8 +33,8 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_0 = 0x30;
     private const uint VK_9 = 0x39;
     private const uint VK_A = 0x41;
-    private const uint VK_C = 0x43;
     private const uint VK_E = 0x45;
+    private const uint VK_Q = 0x51;
     private const uint VK_Z = 0x5A;
     private const uint VK_NUMPAD0 = 0x60;
     private const uint VK_NUMPAD9 = 0x69;
@@ -363,6 +363,29 @@ public sealed class InputSessionStateMachine : IDisposable
         NotifySnapshot();
     }
 
+    public void SetInputModeFromUi(bool englishDirect, bool persistentDraft, bool enToZh)
+    {
+        lock (_sync)
+        {
+            _isEnglishDirectMode = englishDirect;
+            _isPersistentDraftMode = !englishDirect && persistentDraft;
+            _isEnToZhInputMode = !englishDirect && !persistentDraft && enToZh;
+            ResetSessionToIdleLocked();
+            LogLocked($"Tray mode switch -> English={_isEnglishDirectMode}, Draft={_isPersistentDraftMode}, EnToZh={_isEnToZhInputMode}");
+        }
+        NotifySnapshot();
+    }
+
+    public void SetHalfWidthPunctuationFromUi(bool halfWidth)
+    {
+        lock (_sync)
+        {
+            _isHalfWidthPunctuation = halfWidth;
+            LogLocked($"Tray punctuation switch -> {(_isHalfWidthPunctuation ? "Half-width" : "Full-width")}");
+        }
+        NotifySnapshot();
+    }
+
     private bool IsDraftAccumulationActiveLocked() => _isTranslationDraftMode || _isPersistentDraftMode;
 
     private HostReply HandlePollCommit(TsfRequest req)
@@ -460,7 +483,7 @@ public sealed class InputSessionStateMachine : IDisposable
             bool isCtrlPeriodToggle = !_isEnglishDirectMode && req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_OEM_PERIOD;
             bool isDraftModeToggle = !_isEnglishDirectMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_E;
             bool allowEnToZhMode = _settingsAccessor?.Invoke().EnableEnToZhInputMode ?? true;
-            bool isEnToZhModeToggle = !_isEnglishDirectMode && allowEnToZhMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_C;
+            bool isEnToZhModeToggle = !_isEnglishDirectMode && allowEnToZhMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_Q;
 
             // If user disabled EnToZh mode in settings while it was active, cleanly exit it
             if (!allowEnToZhMode && _isEnToZhInputMode)
@@ -535,8 +558,8 @@ public sealed class InputSessionStateMachine : IDisposable
                 ResetSessionToIdleLocked();
                 LogLocked($"Toggled En->Zh input mode -> {_isEnToZhInputMode}");
                 toast = _isEnToZhInputMode
-                    ? ("模式 · 英译中模式", "EN→ZH", "输入英文句子，按 Tab 译为中文预览，按空格上屏中文（Ctrl+Shift+C 退出）")
-                    : ("模式 · 默认中文输入模式", "中", "按空格 / 1–5 直接上屏中文，按 Tab 译英后空格上屏（Ctrl+Shift+C 进英译中）");
+                    ? ("模式 · 英译中模式", "EN→ZH", "输入英文句子，按 Tab 译为中文预览，按空格上屏中文（Ctrl+Shift+Q 退出）")
+                    : ("模式 · 默认中文输入模式", "中", "按空格 / 1–5 直接上屏中文，按 Tab 译英后空格上屏（Ctrl+Shift+Q 进英译中）");
                 toastX = _caretX;
                 toastY = _caretY;
                 toastH = _caretHeight;
@@ -571,7 +594,9 @@ public sealed class InputSessionStateMachine : IDisposable
                 // or in EnToZh input mode capture any English letter to start English draft composing.
                 if (_phase == SessionPhase.Idle)
                 {
-                    if (_isEnToZhInputMode && isAnyLetter)
+                    bool isEnToZhDigitStart = _isEnToZhInputMode && !req.Ctrl && !req.Alt && !req.Shift &&
+                        req.VkCode >= VK_0 && req.VkCode <= VK_9;
+                    if (_isEnToZhInputMode && (isAnyLetter || isEnToZhDigitStart))
                     {
                         if (!commitMutation)
                         {
@@ -579,7 +604,9 @@ public sealed class InputSessionStateMachine : IDisposable
                         }
 
                         _lastIdleKeyWasDigit = false;
-                        char ch = (char)((req.Shift ? 'A' : 'a') + (req.VkCode - VK_A));
+                        char ch = isAnyLetter
+                            ? (char)(((req.Shift ^ req.CapsLock) ? 'A' : 'a') + (req.VkCode - VK_A))
+                            : (char)('0' + (req.VkCode - VK_0));
                         _chineseDraft = ch.ToString();
                         _activeDirection = TranslationDirection.EnToZh;
                         _phase = SessionPhase.Composing;
@@ -894,6 +921,7 @@ public sealed class InputSessionStateMachine : IDisposable
         {
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
+            _dictionaryHint = string.Empty;
             _selectedCandidateIndex = 0;
 
             if (_inputEngine.Backspace())
@@ -1044,7 +1072,7 @@ public sealed class InputSessionStateMachine : IDisposable
             _dictionaryHint = string.Empty;
             if (_isEnToZhInputMode)
             {
-                char ch = (char)((req.Shift ? 'A' : 'a') + (req.VkCode - VK_A));
+                char ch = (char)(((req.Shift ^ req.CapsLock) ? 'A' : 'a') + (req.VkCode - VK_A));
                 _chineseDraft += ch;
                 _phase = SessionPhase.Composing;
                 _statusMessage = "英译中输入 · 按 Tab 译为中文 · Shift+Enter 原样上屏英文";
@@ -1449,6 +1477,7 @@ public sealed class InputSessionStateMachine : IDisposable
         {
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
+            _dictionaryHint = string.Empty;
             _phase = (!string.IsNullOrEmpty(_chineseDraft) || !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
                 ? SessionPhase.Composing
                 : SessionPhase.Idle;

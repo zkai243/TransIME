@@ -448,8 +448,9 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     bool isCtrlSpaceToggle = ctrl && !shift && !alt && (vk == VK_SPACE);
     bool isCtrlPeriodToggle = !m_asciiMode && ctrl && !shift && !alt && (vk == VK_OEM_PERIOD);
     bool isDraftModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'E');
-    bool isEnToZhModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'C');
-    bool isEnToZhStartKey = m_enToZhMode && !ctrl && !alt && (vk >= 'A' && vk <= 'Z');
+    bool isEnToZhModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'Q');
+    bool isEnToZhStartKey = m_enToZhMode && !ctrl && !alt &&
+        ((vk >= 'A' && vk <= 'Z') || (!shift && vk >= '0' && vk <= '9'));
     bool isPlainLetter = !ctrl && !alt && !shift && !capsLock && (vk >= 'A' && vk <= 'Z');
     bool isIdleDigit = !ctrl && !alt && !shift &&
         ((vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9));
@@ -494,7 +495,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     uint64_t hwnd = GetCurrentFocusHwnd(pic);
 
     HostResponse resp = m_pipeClient.SendKeyEvent(
-        "test_key_down", vk, scan, ctrl, shift, alt, m_contextVersion, hwnd, cx, cy, ch);
+        "test_key_down", vk, scan, ctrl, shift, alt, capsLock, m_contextVersion, hwnd, cx, cy, ch);
 
     if (resp.connected) {
         *pfEaten = resp.eatKey ? TRUE : FALSE;
@@ -543,6 +544,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lPara
     uint32_t scan = static_cast<uint32_t>((lParam >> 16) & 0xFF);
     bool ctrl = IsKeyPressed(VK_CONTROL);
     bool shift = IsKeyPressed(VK_SHIFT);
+    bool capsLock = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
 
     int cx = 0, cy = 0, ch = 0;
     bool isPwdScope = false;
@@ -553,7 +555,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lPara
     uint64_t hwnd = GetCurrentFocusHwnd(pic);
 
     HostResponse resp = m_pipeClient.SendKeyEvent(
-        "key_down", vk, scan, ctrl, shift, alt, m_contextVersion, hwnd, cx, cy, ch);
+        "key_down", vk, scan, ctrl, shift, alt, capsLock, m_contextVersion, hwnd, cx, cy, ch);
 
     if (resp.connected) {
         *pfEaten = resp.eatKey ? TRUE : FALSE;

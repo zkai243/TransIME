@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$version = "v0.3.0"
+$version = "v0.3.1"
 $releaseRoot = Join-Path $root "release"
 $pkgName = "TransIME-$version-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName
@@ -44,8 +44,9 @@ $dotnet = Resolve-ToolPath "dotnet.exe" @("$env:USERPROFILE\.dotnet", "$env:Prog
 Write-Host "=== 1. Cleaning previous release directory ===" -ForegroundColor Cyan
 Stop-Process -Name "TransIme.Host" -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
-if (Test-Path $pkgDir) { Remove-Item $pkgDir -Recurse -Force }
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+if (Test-Path $releaseRoot) {
+    Get-ChildItem -Path $releaseRoot -Filter "TransIME-*" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+}
 New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 
 Write-Host "=== 2. Building Release Native UIA + .NET Host ===" -ForegroundColor Cyan

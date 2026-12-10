@@ -22,6 +22,9 @@ public sealed class TsfRequest
     [JsonPropertyName("alt")]
     public bool Alt { get; set; }
 
+    [JsonPropertyName("capsLock")]
+    public bool CapsLock { get; set; }
+
     [JsonPropertyName("contextVersion")]
     public long ContextVersion { get; set; }
 

@@ -346,6 +346,7 @@ HostResponse PipeClient::SendKeyEvent(
     bool ctrl,
     bool shift,
     bool alt,
+    bool capsLock,
     int64_t contextVersion,
     uint64_t hwnd,
     int caretX,
@@ -359,6 +360,7 @@ HostResponse PipeClient::SendKeyEvent(
         << "\"ctrl\":" << (ctrl ? "true" : "false") << ","
         << "\"shift\":" << (shift ? "true" : "false") << ","
         << "\"alt\":" << (alt ? "true" : "false") << ","
+        << "\"capsLock\":" << (capsLock ? "true" : "false") << ","
         << "\"contextVersion\":" << contextVersion << ","
         << "\"hwnd\":" << hwnd << ","
         << "\"caretX\":" << caretX << ","

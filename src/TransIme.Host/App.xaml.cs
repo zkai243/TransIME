@@ -204,6 +204,46 @@ public partial class App : System.Windows.Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 TransIME 控制台", null, (_, _) => ShowControlPanel());
         menu.Items.Add(new Forms.ToolStripSeparator());
+
+        var modeZhItem = new Forms.ToolStripMenuItem("默认中文模式（空格上屏中文）");
+        var modeDraftItem = new Forms.ToolStripMenuItem("整句中译英草稿模式 (Ctrl+Shift+E)");
+        var modeEnToZhItem = new Forms.ToolStripMenuItem("英译中模式 (Ctrl+Shift+Q)");
+        var modeEnDirectItem = new Forms.ToolStripMenuItem("纯英文直出模式 (Shift)");
+        var halfPunctItem = new Forms.ToolStripMenuItem("英文半角标点 (Ctrl+.)");
+
+        modeZhItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: false);
+        modeDraftItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: true, enToZh: false);
+        modeEnToZhItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: true);
+        modeEnDirectItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: true, persistentDraft: false, enToZh: false);
+        halfPunctItem.Click += (_, _) =>
+        {
+            if (_stateMachine != null)
+            {
+                _stateMachine.SetHalfWidthPunctuationFromUi(!_stateMachine.IsHalfWidthPunctuation);
+            }
+        };
+
+        menu.Opening += (_, _) =>
+        {
+            if (_stateMachine == null) return;
+            bool en = _stateMachine.IsEnglishDirectMode;
+            bool draft = _stateMachine.IsPersistentDraftMode;
+            bool en2zh = _stateMachine.IsEnToZhInputMode;
+            modeZhItem.Checked = !en && !draft && !en2zh;
+            modeDraftItem.Checked = !en && draft;
+            modeEnToZhItem.Checked = !en && en2zh;
+            modeEnToZhItem.Enabled = _settings.EnableEnToZhInputMode;
+            modeEnDirectItem.Checked = en;
+            halfPunctItem.Checked = _stateMachine.IsHalfWidthPunctuation;
+        };
+
+        menu.Items.Add(modeZhItem);
+        menu.Items.Add(modeDraftItem);
+        menu.Items.Add(modeEnToZhItem);
+        menu.Items.Add(modeEnDirectItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(halfPunctItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("彻底退出 TransIME", null, (_, _) => ExitApplication());
 
         Icon trayIconImage = SystemIcons.Application;

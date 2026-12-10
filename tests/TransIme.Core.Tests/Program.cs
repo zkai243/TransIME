@@ -882,11 +882,14 @@ internal static class Program
         };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings, dict);
 
-        // 1. Toggle En->Zh input mode with Ctrl+Shift+C
-        var toggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'C', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
-        Require(toggle.EatKey && toggle.EnToZhMode && sm.IsEnToZhInputMode, "Ctrl+Shift+C must enable En->Zh input mode");
+        // 1. Ctrl+Shift+C must NOT be eaten (reserved for terminal copy / DevTools); Ctrl+Shift+Q toggles En->Zh mode
+        var ctrlShiftC = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'C', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(!ctrlShiftC.EatKey && !sm.IsEnToZhInputMode, "Ctrl+Shift+C must pass through to terminal/DevTools");
 
-        // 2. Single English word with ECDICT mode ON -> instant PreviewReady with DictionaryHint + concise Chinese commit
+        var toggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'Q', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(toggle.EatKey && toggle.EnToZhMode && sm.IsEnToZhInputMode, "Ctrl+Shift+Q must enable En->Zh input mode");
+
+        // 2. Single English word with ECDICT mode ON -> instant PreviewReady with DictionaryHint + Esc clears DictionaryHint
         foreach (char c in "ALGORITHM")
         {
             var r = sm.HandleRequest(KeyDown((uint)c));
@@ -900,6 +903,13 @@ internal static class Program
         Require(!string.IsNullOrWhiteSpace(snapDict.DictionaryHint), "Expected ECDICT DictionaryHint to be populated");
         Require(snapDict.EnglishPreview.Contains("算法"), $"Expected concise Chinese '算法', got '{snapDict.EnglishPreview}'");
 
+        // Pressing Esc must clear DictionaryHint while preserving draft
+        sm.HandleRequest(KeyDown(VK_ESCAPE));
+        Require(string.IsNullOrEmpty(sm.GetSnapshot().DictionaryHint), "Esc must clear DictionaryHint");
+        Require(sm.GetSnapshot().ChineseDraft == "algorithm", "Esc must preserve English draft");
+
+        // Re-translate and commit concise word
+        sm.HandleRequest(KeyDown(VK_TAB));
         var commitWord = sm.HandleRequest(KeyDown(VK_SPACE));
         Require(commitWord.ShouldCommit && commitWord.CommitText == snapDict.EnglishPreview, "Space must commit concise Chinese word");
 
@@ -916,23 +926,23 @@ internal static class Program
         Require(snapDirect.EnglishPreview.Contains("[模拟英译中]"), $"Expected translator En->Zh output, got '{snapDirect.EnglishPreview}'");
         sm.HandleRequest(KeyDown(VK_SPACE));
 
-        // 4. Multi-word English sentence with spaces & punctuation -> translates En->Zh & Space commits Chinese
-        sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'H', Shift = true, ContextVersion = 1, Hwnd = 1001 });
-        foreach (char c in "ELLO") sm.HandleRequest(KeyDown((uint)c));
+        // 4. Digit start + CapsLock uppercase in En->Zh mode ("3 API")
+        sm.HandleRequest(KeyDown('3'));
         sm.HandleRequest(KeyDown(VK_SPACE));
-        foreach (char c in "WORLD") sm.HandleRequest(KeyDown((uint)c));
-        sm.HandleRequest(KeyDown(0xBE)); // '.'
-        Require(sm.GetSnapshot().ChineseDraft == "Hello world.", $"Expected 'Hello world.', got '{sm.GetSnapshot().ChineseDraft}'");
-
+        foreach (char c in "API")
+        {
+            sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = c, CapsLock = true, ContextVersion = 1, Hwnd = 1001 });
+        }
+        Require(sm.GetSnapshot().ChineseDraft == "3 API", $"Expected '3 API', got '{sm.GetSnapshot().ChineseDraft}'");
         sm.HandleRequest(KeyDown(VK_TAB));
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
         var commitSent = sm.HandleRequest(KeyDown(VK_SPACE));
-        Require(commitSent.ShouldCommit && commitSent.CommitText.Contains("[模拟英译中]") && commitSent.CommitText.Contains("Hello world."),
+        Require(commitSent.ShouldCommit && commitSent.CommitText.Contains("[模拟英译中]") && commitSent.CommitText.Contains("3 API"),
             $"Expected En->Zh sentence commit, got '{commitSent.CommitText}'");
 
-        // 5. Disabling EnableEnToZhInputMode cleanly prevents Ctrl+Shift+C activation
+        // 5. Disabling EnableEnToZhInputMode cleanly prevents Ctrl+Shift+Q activation
         settings.EnableEnToZhInputMode = false;
-        var disabledToggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'C', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        var disabledToggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'Q', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
         Require(!sm.IsEnToZhInputMode && !disabledToggle.EnToZhMode, "En->Zh mode must be disabled when EnableEnToZhInputMode=false");
     }
 }

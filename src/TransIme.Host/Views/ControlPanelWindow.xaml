@@ -451,7 +451,7 @@
                                             <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center"/>
                                             <TextBlock Text="后台运行中" FontSize="11.5" Foreground="#7EE787" Margin="8,0,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Text="v0.3.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
+                                        <TextBlock Text="v0.3.1 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
                                     </StackPanel>
                                     <StackPanel IsItemsHost="True"/>
                                 </DockPanel>
@@ -546,9 +546,9 @@
 
                                 <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock x:Name="TranslateKeyCapText" Text="Tab" Style="{StaticResource KeyText}"/></Border>
-                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + C" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + Q" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="拼音态按 Tab 译英；按 Ctrl + Shift + C 切换「英译中模式」（再按 Tab 译中）" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="拼音态按 Tab 译英；按 Ctrl + Shift + Q 切换「英译中模式」（再按 Tab 译中）" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
@@ -587,7 +587,7 @@
                                       Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
                                 <StackPanel>
                                     <TextBlock Text="输入态「英译中模式」与自动语种识别（方案 A）" Style="{StaticResource CardTitle}"/>
-                                    <TextBlock Text="按 Ctrl + Shift + C 进入英译中模式：输入英文句子后按 Tab 译为中文，再按空格上屏；在草稿模式下输入纯英文也可自动识别为英译中。"
+                                    <TextBlock Text="按 Ctrl + Shift + Q 进入英译中模式：输入英文句子后按 Tab 译为中文，再按空格上屏；在草稿模式下输入纯英文也可自动识别为英译中。"
                                                Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </CheckBox>
@@ -688,7 +688,7 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + ." Style="{StaticResource KeyText}"/></Border>
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + E" Style="{StaticResource KeyText}"/></Border>
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + C" Style="{StaticResource KeyText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + Q" Style="{StaticResource KeyText}"/></Border>
                                 <TextBlock Text="中英标点切换 · 中译英草稿模式 · 英译中模式" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
