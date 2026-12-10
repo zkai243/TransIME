@@ -1,4 +1,5 @@
 using TransIme.Core.InputEngine;
+using TransIme.Core.Translation;
 
 namespace TransIme.Core.StateMachine;
 
@@ -28,4 +29,7 @@ public sealed record TranslationSessionSnapshot(
     bool IsVisible,
     int SelectedCandidateIndex = 0,
     bool IsPersistentDraftMode = false,
-    bool IsHalfWidthPunctuation = false);
+    bool IsHalfWidthPunctuation = false,
+    bool IsEnToZhInputMode = false,
+    TranslationDirection ActiveDirection = TranslationDirection.ZhToEn,
+    string DictionaryHint = "");

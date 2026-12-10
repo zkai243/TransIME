@@ -83,6 +83,7 @@ STDMETHODIMP TextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
 
 STDMETHODIMP TextService::Deactivate() {
     m_asciiMode = false;
+    m_enToZhMode = false;
     m_lastKeyWasDigit = false;
     UpdatePollTimer(false);
     UninitMessageWindow();
@@ -216,9 +217,11 @@ void TextService::UpdatePollTimer(bool sessionActive) {
 void TextService::SyncStateFromResponse(const HostResponse& resp) {
     if (resp.connected) {
         m_asciiMode = resp.asciiMode;
+        m_enToZhMode = resp.enToZhMode;
         UpdatePollTimer(resp.sessionActive);
     } else {
         m_asciiMode = false;
+        m_enToZhMode = false;
         UpdatePollTimer(false);
     }
 }
@@ -445,11 +448,13 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     bool isCtrlSpaceToggle = ctrl && !shift && !alt && (vk == VK_SPACE);
     bool isCtrlPeriodToggle = !m_asciiMode && ctrl && !shift && !alt && (vk == VK_OEM_PERIOD);
     bool isDraftModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'E');
+    bool isEnToZhModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'C');
+    bool isEnToZhStartKey = m_enToZhMode && !ctrl && !alt && (vk >= 'A' && vk <= 'Z');
     bool isPlainLetter = !ctrl && !alt && !shift && !capsLock && (vk >= 'A' && vk <= 'Z');
     bool isIdleDigit = !ctrl && !alt && !shift &&
         ((vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9));
     bool isIdleChinesePunct = false;
-    if (!ctrl && !alt && !capsLock) {
+    if (!ctrl && !alt && !capsLock && !m_enToZhMode) {
         if (!shift) {
             isIdleChinesePunct = (vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD || vk == VK_OEM_1 ||
                                   vk == VK_OEM_7 || vk == VK_OEM_4 || vk == VK_OEM_6 || vk == VK_OEM_5);
@@ -467,12 +472,12 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     }
     if (!m_sessionActive) {
         // Smart half-width '.' or ':' right after a digit (e.g., 3.14, 19:30)
-        if (m_lastKeyWasDigit && !ctrl && !alt &&
+        if (!m_enToZhMode && m_lastKeyWasDigit && !ctrl && !alt &&
             ((!shift && vk == VK_OEM_PERIOD) || (shift && vk == VK_OEM_1))) {
             m_lastKeyWasDigit = false;
             return S_OK;
         }
-        if (!isPlainLetter && !isIdleChinesePunct && !isCtrlSpaceToggle && !isCtrlPeriodToggle && !isDraftModeToggle) {
+        if (!isPlainLetter && !isEnToZhStartKey && !isIdleChinesePunct && !isCtrlSpaceToggle && !isCtrlPeriodToggle && !isDraftModeToggle && !isEnToZhModeToggle) {
             m_lastKeyWasDigit = isIdleDigit;
             return S_OK;
         }

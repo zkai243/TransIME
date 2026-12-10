@@ -102,11 +102,11 @@ public partial class App : System.Windows.Application
         _switchableTranslator = new SwitchableTranslationProvider(
             () => _settings, _mockTranslator, _openAiTranslator, _azureTranslator, _localNmtTranslator);
 
-        _stateMachine = new InputSessionStateMachine(_inputEngine, _switchableTranslator, () => _settings);
+        _stateMachine = new InputSessionStateMachine(_inputEngine, _switchableTranslator, () => _settings, _ecdict);
         _pipeServer = new NamedPipeServer(_stateMachine.HandleRequest);
 
         _selectionService = new SelectionTranslationService(_ecdict, _switchableTranslator);
-        _selectionPopup = new SelectionPopupWindow();
+        _selectionPopup = new SelectionPopupWindow(() => _settings.EnableSelectionReplace);
         _hotkeyManager = new GlobalHotkeyManager();
 
         _selectionPopup.PopupVisibilityChanged += visible => _hotkeyManager.SetEscapeHotkeyActive(visible);

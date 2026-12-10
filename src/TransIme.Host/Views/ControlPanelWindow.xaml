@@ -451,7 +451,7 @@
                                             <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center"/>
                                             <TextBlock Text="后台运行中" FontSize="11.5" Foreground="#7EE787" Margin="8,0,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Text="v0.2.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
+                                        <TextBlock Text="v0.3.0 · 开源版" FontSize="11" Foreground="#6E7681" Margin="0,6,0,0"/>
                                     </StackPanel>
                                     <StackPanel IsItemsHost="True"/>
                                 </DockPanel>
@@ -546,20 +546,20 @@
 
                                 <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock x:Name="TranslateKeyCapText" Text="Tab" Style="{StaticResource KeyText}"/></Border>
-                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Enter" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + C" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="输入拼音后按快捷键翻译为英文预览（可在「输入方案」自定义）" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="拼音态按 Tab 译英；按 Ctrl + Shift + C 切换「英译中模式」（再按 Tab 译中）" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="英文预览就绪后按空格确认上屏（Enter 亦可）；单击 Shift 切换英文直出" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="译文预览就绪后按空格上屏；单击 Shift 切英文直出；Caps Lock / Shift+字母直出大写" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + D" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="4" Grid.Column="1" Text="选中英文后呼出中文释义浮窗（亦可用 Ctrl + Alt + T）" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="选中英文呼出中文释义浮窗，支持「替换为译文」原地替换（亦可用 Ctrl + Alt + T）" TextWrapping="Wrap" VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -570,106 +570,97 @@
             </ScrollViewer>
         </TabItem>
 
-        <!-- ================= 翻译通道 ================= -->
-        <TabItem Header="翻译通道" Tag="&#xE8C1;">
+        <!-- ================= 输入与翻译 ================= -->
+        <TabItem Header="输入与翻译" Tag="&#xE765;">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="32,28,32,28">
-                    <TextBlock Text="翻译通道" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="选择中译英输入与英文长句划词所使用的翻译引擎，切换后立即生效。单个英文单词始终优先使用本地词典。"
+                    <TextBlock Text="输入与翻译" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="配置双向翻译模式、英文单词直译策略、拼音方案与自定义快捷键，所有修改均即时生效无需重启。"
                                Style="{StaticResource PageSubtitle}"/>
 
-                    <UniformGrid Columns="2" Margin="0,0,-12,2">
-                        <RadioButton x:Name="BackendLocalNmtRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
-                                     BorderBrush="#F2CC60" Checked="BackendChanged">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="本地离线翻译" Style="{StaticResource CardTitle}"/>
-                                    <Border Background="#3A2F12" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="推荐" FontSize="10.5" Foreground="#F2CC60"/>
-                                    </Border>
-                                </StackPanel>
-                                <TextBlock Text="内置 CTranslate2 模型，无需联网与 API Key，约 80 ms / 句" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="BackendAzureRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
-                                     BorderBrush="#58A6FF" Checked="BackendChanged">
-                            <StackPanel>
-                                <TextBlock Text="Azure 翻译" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="微软 Translator v3，低延迟高质量；需在「云端 API」中配置密钥" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="BackendCloudRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
-                                     BorderBrush="#3FB950" Checked="BackendChanged">
-                            <StackPanel>
-                                <TextBlock Text="OpenAI 兼容大模型" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="DeepSeek / 通义千问 / OpenAI / Gemini / 本机 Ollama 等" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton x:Name="BackendMockRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
-                                     BorderBrush="#8B949E" Checked="BackendChanged">
-                            <StackPanel>
-                                <TextBlock Text="模拟服务" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="开发调试用，不进行真实翻译，可模拟延迟、失败与乱序" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </RadioButton>
-                    </UniformGrid>
+                    <!-- 分组 1：双向翻译模式 -->
+                    <TextBlock Text="双向翻译模式" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,0,0,8"/>
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="开发调试 · 模拟模式" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="仅在选择「模拟服务」时可用，用于验证异步状态机与安全上屏逻辑。" Style="{StaticResource Hint}" Margin="0,4,0,12"/>
-                            <Border Style="{StaticResource PillGroup}">
-                                <StackPanel x:Name="MockModesPanel" Orientation="Horizontal">
-                                    <RadioButton x:Name="ModeNormal" GroupName="MockMode" Content="正常 220ms" IsChecked="True" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeSlow" GroupName="MockMode" Content="慢响应 2.5s" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeFailure" GroupName="MockMode" Content="模拟失败" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeOutOfOrder" GroupName="MockMode" Content="模拟乱序" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                            <CheckBox x:Name="EnableEnToZhInputModeCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="输入态「英译中模式」与自动语种识别（方案 A）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="按 Ctrl + Shift + C 进入英译中模式：输入英文句子后按 Tab 译为中文，再按空格上屏；在草稿模式下输入纯英文也可自动识别为英译中。"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                                 </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </TabItem>
+                            </CheckBox>
 
-        <!-- ================= 输入方案 ================= -->
-        <TabItem Header="输入方案" Tag="&#xE765;">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="32,28,32,28">
-                    <TextBlock Text="输入方案" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="基于 librime 与雾凇拼音纯简体词库，切换方案无需重启。" Style="{StaticResource PageSubtitle}"/>
+                            <Border Height="1" Background="#232B37" Margin="0,14"/>
 
-                    <Border Style="{StaticResource Card}">
-                        <DockPanel>
-                            <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SchemaPinyinRadio" GroupName="RimeSchema" Content="简体全拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
-                                    <RadioButton x:Name="SchemaFlypyRadio" GroupName="RimeSchema" Content="小鹤双拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
+                            <CheckBox x:Name="EnableSelectionReplaceCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="划词翻译弹窗「一键替换上屏」（方案 B）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="在英文直出或其他应用中选中英文后，划词浮窗中显示「替换为译文」按钮，点击即可把选中的英文原地替换为中文。"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                                 </StackPanel>
-                            </Border>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="拼音方案" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="全拼与小鹤双拼共享同一套简体词库和用户词频" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
+                            </CheckBox>
 
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="自定义词库" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="支持 Rime .dict.yaml，或每行「词条 &lt;Tab&gt; 拼音 [&lt;Tab&gt; 权重]」格式的 .txt 词表。导入后自动重新部署，即刻生效。"
-                                       Style="{StaticResource Hint}" Margin="0,4,0,14"/>
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="导入词库…" Style="{StaticResource AccentButton}" Click="ImportRimeDict_Click" Margin="0,0,10,0"/>
-                                <Button Content="打开词库目录" Style="{StaticResource SecondaryButton}" Click="OpenRimeDir_Click"/>
-                            </StackPanel>
+                            <Border Height="1" Background="#232B37" Margin="0,14"/>
+
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="SingleWordWithEcdictRadio" GroupName="SingleWordEnToZh" Content="附带词典释义" Style="{StaticResource Pill}" Checked="TranslationBehaviorChanged"/>
+                                        <RadioButton x:Name="SingleWordDirectRadio" GroupName="SingleWordEnToZh" Content="仅简洁直译" Style="{StaticResource Pill}" Checked="TranslationBehaviorChanged"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="英文单词直译显示方式" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="「附带词典释义」会同时展示 ECDICT 音标与多义词并按空格上屏简洁词；「仅简洁直译」直接走翻译引擎输出中文。"
+                                               Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
 
+                    <!-- 分组 2：拼音方案与词库 -->
+                    <TextBlock Text="拼音方案与词库" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,6,0,8"/>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="中译英翻译快捷键" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
-                            <TextBlock Text="默认情况下按空格 / 1–5 直接输出中文上屏。输入拼音后按此快捷键（或 Ctrl + Enter）才触发译英预览，再按空格将英文上屏。"
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="SchemaPinyinRadio" GroupName="RimeSchema" Content="简体全拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
+                                        <RadioButton x:Name="SchemaFlypyRadio" GroupName="RimeSchema" Content="小鹤双拼" Style="{StaticResource Pill}" Checked="SchemaChanged"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="拼音方案（librime + 雾凇简体词库）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="全拼与小鹤双拼共享同一套简体词库和用户词频，即时热切换" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Border Height="1" Background="#232B37" Margin="0,14"/>
+
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="导入词库…" Style="{StaticResource AccentButton}" Click="ImportRimeDict_Click" Margin="0,0,8,0"/>
+                                    <Button Content="打开词库目录" Style="{StaticResource SecondaryButton}" Click="OpenRimeDir_Click"/>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="自定义词库" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="支持 Rime .dict.yaml 或「词条 &lt;Tab&gt; 拼音」.txt 词表，导入后自动部署生效" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 分组 3：翻译快捷键与常用键位 -->
+                    <TextBlock Text="快捷键与键位" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,6,0,8"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="触发翻译快捷键（中译英 / 英译中共用）" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                            <TextBlock Text="默认情况下按空格 / 1–5 直接上屏中文。输入拼音或英文草稿后按此快捷键（同时支持 Ctrl + Enter）触发翻译预览，再按空格上屏。"
                                        Style="{StaticResource Hint}" Margin="0,0,0,12"/>
                             <WrapPanel VerticalAlignment="Center">
                                 <ComboBox x:Name="TranslateModCombo" Width="130" Margin="0,0,10,0" Padding="8,6">
@@ -688,7 +679,7 @@
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="输入小贴士" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
+                            <TextBlock Text="常用键位速查" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="- / =" Style="{StaticResource KeyText}"/></Border>
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="↑ ↓ ← →" Style="{StaticResource KeyText}"/></Border>
@@ -697,11 +688,12 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + ." Style="{StaticResource KeyText}"/></Border>
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + E" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="切换中/英文标点；切换「整句译英草稿模式」（支持多句带标点累积后整句译英）" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + C" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="中英标点切换 · 中译英草稿模式 · 英译中模式" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift + 字母" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="直接输出大写英文；数字后紧跟 . 或 : 自动输出半角（如 3.14、19:30）" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Caps Lock / Shift+字母" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="直出大写英文；数字后紧跟 . 或 : 自动保持半角（如 3.14、19:30）" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -709,13 +701,53 @@
             </ScrollViewer>
         </TabItem>
 
-        <!-- ================= 云端 API ================= -->
-        <TabItem Header="云端 API" Tag="&#xE753;">
+        <!-- ================= 翻译引擎与 API ================= -->
+        <TabItem Header="翻译引擎" Tag="&#xE8C1;">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="32,28,32,28">
-                    <TextBlock Text="云端 API" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="API Key 通过 Windows DPAPI 以当前用户身份加密保存在本机，不会写入配置文件或日志。"
+                    <TextBlock Text="翻译引擎与 API" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="选择中译英与英译中使用的翻译引擎，并按需配置云端 API 密钥（通过 Windows DPAPI 加密存储于本机）。"
                                Style="{StaticResource PageSubtitle}"/>
+
+                    <TextBlock Text="当前翻译通道" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,0,0,8"/>
+
+                    <UniformGrid Columns="2" Margin="0,0,-12,2">
+                        <RadioButton x:Name="BackendLocalNmtRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#F2CC60" Checked="BackendChanged">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="本地离线翻译" Style="{StaticResource CardTitle}"/>
+                                    <Border Background="#3A2F12" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="推荐" FontSize="10.5" Foreground="#F2CC60"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="内置 CTranslate2 双向模型，无需联网与 API Key，约 60 ms / 句" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendAzureRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#58A6FF" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="Azure 翻译" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="微软 Translator v3，低延迟高质量；需在下方配置区域与密钥" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendCloudRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#3FB950" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="OpenAI 兼容大模型" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="DeepSeek / 通义千问 / OpenAI / Gemini / 本机 Ollama 等" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="BackendMockRadio" GroupName="Backend" Style="{StaticResource OptionCard}"
+                                     BorderBrush="#8B949E" Checked="BackendChanged">
+                            <StackPanel>
+                                <TextBlock Text="模拟服务" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="开发调试用，不进行真实翻译，可模拟延迟、失败与乱序" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </UniformGrid>
+
+                    <TextBlock Text="云端服务与本机 Ollama 配置" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,8,0,8"/>
 
                     <!-- Azure -->
                     <Border Style="{StaticResource Card}">
@@ -781,7 +813,7 @@
                     <!-- Key & network -->
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="密钥与网络" Style="{StaticResource CardTitle}" Margin="0,0,0,14"/>
+                            <TextBlock Text="密钥与网络参数" Style="{StaticResource CardTitle}" Margin="0,0,0,14"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -822,6 +854,22 @@
 
                             <Border Background="#11161F" BorderBrush="#232B37" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
                                 <TextBlock x:Name="CloudTestResultText" Text="保存或测试后，结果会显示在这里。" FontSize="12" Foreground="#D2A8FF" TextWrapping="Wrap"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Debug Mock -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="开发调试 · 模拟模式" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="仅在选择「模拟服务」时可用，用于验证异步状态机与安全上屏逻辑。" Style="{StaticResource Hint}" Margin="0,4,0,12"/>
+                            <Border Style="{StaticResource PillGroup}">
+                                <StackPanel x:Name="MockModesPanel" Orientation="Horizontal">
+                                    <RadioButton x:Name="ModeNormal" GroupName="MockMode" Content="正常 220ms" IsChecked="True" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeSlow" GroupName="MockMode" Content="慢响应 2.5s" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeFailure" GroupName="MockMode" Content="模拟失败" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                    <RadioButton x:Name="ModeOutOfOrder" GroupName="MockMode" Content="模拟乱序" Style="{StaticResource Pill}" Checked="ModeChanged"/>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>

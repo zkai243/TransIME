@@ -56,6 +56,16 @@
             <!-- Footer -->
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="ReplaceButton"
+                            Content="替换为译文"
+                            Focusable="False"
+                            Padding="8,3"
+                            Margin="0,0,6,0"
+                            Background="#1F6FEB"
+                            Foreground="White"
+                            BorderThickness="0"
+                            Visibility="Collapsed"
+                            Click="ReplaceButton_Click"/>
                     <Button x:Name="CopyButton"
                             Content="复制中文"
                             Focusable="False"

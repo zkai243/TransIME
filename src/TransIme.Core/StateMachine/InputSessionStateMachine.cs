@@ -2,6 +2,7 @@ using System.Globalization;
 using TransIme.Core.Config;
 using TransIme.Core.InputEngine;
 using TransIme.Core.Protocol;
+using TransIme.Core.Selection;
 using TransIme.Core.Translation;
 
 namespace TransIme.Core.StateMachine;
@@ -32,6 +33,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_0 = 0x30;
     private const uint VK_9 = 0x39;
     private const uint VK_A = 0x41;
+    private const uint VK_C = 0x43;
     private const uint VK_E = 0x45;
     private const uint VK_Z = 0x5A;
     private const uint VK_NUMPAD0 = 0x60;
@@ -52,11 +54,13 @@ public sealed class InputSessionStateMachine : IDisposable
     private readonly IChineseInputEngine _inputEngine;
     private readonly ITranslationProvider _translator;
     private readonly Func<AppSettings>? _settingsAccessor;
+    private readonly EcdictLocalDictionary? _ecdict;
 
     private SessionPhase _phase = SessionPhase.Idle;
     private bool _isEnglishDirectMode;
     private bool _isTranslationDraftMode;
     private bool _isPersistentDraftMode;
+    private bool _isEnToZhInputMode;
     private bool _isHalfWidthPunctuation;
     private bool _lastIdleKeyWasDigit;
     private int _selectedCandidateIndex;
@@ -64,7 +68,9 @@ public sealed class InputSessionStateMachine : IDisposable
     private bool _nextOpenSingleQuote = true;
     private string _chineseDraft = string.Empty;
     private string _englishPreview = string.Empty;
+    private string _dictionaryHint = string.Empty;
     private string _statusMessage = string.Empty;
+    private TranslationDirection _activeDirection = TranslationDirection.ZhToEn;
 
     private long _nextRequestId = 1;
     private long _activeRequestId;
@@ -101,6 +107,11 @@ public sealed class InputSessionStateMachine : IDisposable
         get { lock (_sync) return _isPersistentDraftMode; }
     }
 
+    public bool IsEnToZhInputMode
+    {
+        get { lock (_sync) return _isEnToZhInputMode; }
+    }
+
     private sealed record PendingCommitItem(long RequestId, long ExpectedContextVersion, ulong ExpectedHwnd, string Text);
 
     private bool IsBoundContextMatchLocked(long contextVersion, ulong hwnd)
@@ -113,11 +124,13 @@ public sealed class InputSessionStateMachine : IDisposable
     public InputSessionStateMachine(
         IChineseInputEngine inputEngine,
         ITranslationProvider translator,
-        Func<AppSettings>? settingsAccessor = null)
+        Func<AppSettings>? settingsAccessor = null,
+        EcdictLocalDictionary? ecdict = null)
     {
         _inputEngine = inputEngine;
         _translator = translator;
         _settingsAccessor = settingsAccessor;
+        _ecdict = ecdict;
     }
 
     private bool MatchesDirectChineseShortcut(TsfRequest req)
@@ -164,6 +177,7 @@ public sealed class InputSessionStateMachine : IDisposable
             _ => new HostReply { EatKey = false, SessionActive = IsSessionActive() }
         };
         reply.AsciiMode = IsEnglishDirectMode;
+        reply.EnToZhMode = IsEnToZhInputMode && !IsEnglishDirectMode;
         return reply;
     }
 
@@ -445,6 +459,14 @@ public sealed class InputSessionStateMachine : IDisposable
             bool isCtrlSpaceToggle = req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_SPACE;
             bool isCtrlPeriodToggle = !_isEnglishDirectMode && req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_OEM_PERIOD;
             bool isDraftModeToggle = !_isEnglishDirectMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_E;
+            bool allowEnToZhMode = _settingsAccessor?.Invoke().EnableEnToZhInputMode ?? true;
+            bool isEnToZhModeToggle = !_isEnglishDirectMode && allowEnToZhMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_C;
+
+            // If user disabled EnToZh mode in settings while it was active, cleanly exit it
+            if (!allowEnToZhMode && _isEnToZhInputMode)
+            {
+                _isEnToZhInputMode = false;
+            }
 
             if (isCtrlSpaceToggle)
             {
@@ -488,6 +510,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 }
 
                 _isPersistentDraftMode = !_isPersistentDraftMode;
+                if (_isPersistentDraftMode) _isEnToZhInputMode = false;
                 _lastIdleKeyWasDigit = false;
                 LogLocked($"Toggled persistent draft mode -> {_isPersistentDraftMode}");
                 toast = _isPersistentDraftMode
@@ -498,6 +521,27 @@ public sealed class InputSessionStateMachine : IDisposable
                 toastH = _caretHeight;
                 shouldNotify = _phase != SessionPhase.Idle;
                 reply = new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+            }
+            else if (isEnToZhModeToggle)
+            {
+                if (!commitMutation)
+                {
+                    return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+                }
+
+                _isEnToZhInputMode = !_isEnToZhInputMode;
+                if (_isEnToZhInputMode) _isPersistentDraftMode = false;
+                _lastIdleKeyWasDigit = false;
+                ResetSessionToIdleLocked();
+                LogLocked($"Toggled En->Zh input mode -> {_isEnToZhInputMode}");
+                toast = _isEnToZhInputMode
+                    ? ("模式 · 英译中模式", "EN→ZH", "输入英文句子，按 Tab 译为中文预览，按空格上屏中文（Ctrl+Shift+C 退出）")
+                    : ("模式 · 默认中文输入模式", "中", "按空格 / 1–5 直接上屏中文，按 Tab 译英后空格上屏（Ctrl+Shift+C 进英译中）");
+                toastX = _caretX;
+                toastY = _caretY;
+                toastH = _caretHeight;
+                shouldNotify = true;
+                reply = new HostReply { EatKey = true, SessionActive = false };
             }
             else if (_isEnglishDirectMode)
             {
@@ -524,10 +568,26 @@ public sealed class InputSessionStateMachine : IDisposable
                 string? symbolText = (!req.Ctrl && !req.Alt) ? MapSymbolKey(req.VkCode, req.Shift, commitMutation && _phase != SessionPhase.Idle) : null;
 
                 // When Idle: capture plain lowercase letters to start Pinyin composing (Shift+A passes through as uppercase 'A'!),
-                // or full-width Chinese punctuation for instant commit (with smart half-width '.'/':' after digits).
+                // or in EnToZh input mode capture any English letter to start English draft composing.
                 if (_phase == SessionPhase.Idle)
                 {
-                    if (isPlainLowerLetter)
+                    if (_isEnToZhInputMode && isAnyLetter)
+                    {
+                        if (!commitMutation)
+                        {
+                            return new HostReply { EatKey = true, SessionActive = true };
+                        }
+
+                        _lastIdleKeyWasDigit = false;
+                        char ch = (char)((req.Shift ? 'A' : 'a') + (req.VkCode - VK_A));
+                        _chineseDraft = ch.ToString();
+                        _activeDirection = TranslationDirection.EnToZh;
+                        _phase = SessionPhase.Composing;
+                        _statusMessage = "英译中输入 · 按 Tab 译为中文 · Shift+Enter 原样上屏英文";
+                        shouldNotify = true;
+                        reply = new HostReply { EatKey = true, SessionActive = true };
+                    }
+                    else if (!_isEnToZhInputMode && isPlainLowerLetter)
                     {
                         if (!commitMutation)
                         {
@@ -746,6 +806,15 @@ public sealed class InputSessionStateMachine : IDisposable
         // 4. Enter key in Composing mode
         if (req.VkCode == VK_RETURN && !req.Ctrl)
         {
+            if (_isEnToZhInputMode)
+            {
+                if (!string.IsNullOrEmpty(_chineseDraft))
+                {
+                    StartTranslationLocked();
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
             if (!IsDraftAccumulationActiveLocked())
             {
                 // Mainland China IME behavior: Enter commits raw English/pinyin letters immediately
@@ -862,6 +931,17 @@ public sealed class InputSessionStateMachine : IDisposable
         // 6. Space or 1-5 candidate selection in Composing mode
         if (req.VkCode == VK_SPACE || (isDigit1To5 && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer)))
         {
+            if (_isEnToZhInputMode && req.VkCode == VK_SPACE)
+            {
+                InvalidateInFlightTranslationLocked();
+                _englishPreview = string.Empty;
+                _dictionaryHint = string.Empty;
+                _chineseDraft += " ";
+                _phase = SessionPhase.Composing;
+                _statusMessage = "英译中输入 · 按 Tab 译为中文 · Shift+Enter 原样上屏英文";
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
                 int candCount = _inputEngine.Candidates.Count;
@@ -904,6 +984,21 @@ public sealed class InputSessionStateMachine : IDisposable
         // 7. Symbols / Punctuation / Digits while session is active
         if (symbolText != null)
         {
+            if (_isEnToZhInputMode)
+            {
+                string? asciiSym = MapAsciiSymbolKey(req.VkCode, req.Shift);
+                if (asciiSym != null)
+                {
+                    InvalidateInFlightTranslationLocked();
+                    _englishPreview = string.Empty;
+                    _dictionaryHint = string.Empty;
+                    _chineseDraft += asciiSym;
+                    _phase = SessionPhase.Composing;
+                    _statusMessage = "英译中输入 · 按 Tab 译为中文 · Shift+Enter 原样上屏英文";
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
             // While typing Pinyin, '=' and '-' (without Shift) flip candidate pages
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && !req.Shift)
             {
@@ -941,13 +1036,23 @@ public sealed class InputSessionStateMachine : IDisposable
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
-        // 8. Typing ASCII letters while active -> continue Pinyin / edit Chinese draft
+        // 8. Typing ASCII letters while active -> continue Pinyin / edit Chinese or English draft
         if (isLetter)
         {
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
-            char ch = (char)('a' + (req.VkCode - VK_A));
-            _inputEngine.FeedAsciiLetter(ch);
+            _dictionaryHint = string.Empty;
+            if (_isEnToZhInputMode)
+            {
+                char ch = (char)((req.Shift ? 'A' : 'a') + (req.VkCode - VK_A));
+                _chineseDraft += ch;
+                _phase = SessionPhase.Composing;
+                _statusMessage = "英译中输入 · 按 Tab 译为中文 · Shift+Enter 原样上屏英文";
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            char lower = (char)('a' + (req.VkCode - VK_A));
+            _inputEngine.FeedAsciiLetter(lower);
             _selectedCandidateIndex = 0;
             _phase = SessionPhase.Composing;
             _statusMessage = IsDraftAccumulationActiveLocked()
@@ -1129,6 +1234,97 @@ public sealed class InputSessionStateMachine : IDisposable
         };
     }
 
+    private static string? MapAsciiSymbolKey(uint vk, bool shift)
+    {
+        if (vk >= VK_0 && vk <= VK_9)
+        {
+            if (shift)
+            {
+                return (vk - VK_0) switch
+                {
+                    0 => ")",
+                    1 => "!",
+                    2 => "@",
+                    3 => "#",
+                    4 => "$",
+                    5 => "%",
+                    6 => "^",
+                    7 => "&",
+                    8 => "*",
+                    9 => "(",
+                    _ => null
+                };
+            }
+            return ((char)('0' + (vk - VK_0))).ToString();
+        }
+
+        return vk switch
+        {
+            VK_OEM_COMMA => shift ? "<" : ",",
+            VK_OEM_PERIOD => shift ? ">" : ".",
+            VK_OEM_2 => shift ? "?" : "/",
+            VK_OEM_1 => shift ? ":" : ";",
+            VK_OEM_7 => shift ? "\"" : "'",
+            VK_OEM_4 => shift ? "{" : "[",
+            VK_OEM_6 => shift ? "}" : "]",
+            VK_OEM_5 => shift ? "|" : "\\",
+            VK_OEM_MINUS => shift ? "_" : "-",
+            VK_OEM_PLUS => shift ? "+" : "=",
+            VK_OEM_3 => shift ? "~" : "`",
+            _ => null
+        };
+    }
+
+    private static bool LooksLikePureEnglish(string text)
+    {
+        bool hasAsciiLetter = false;
+        foreach (char c in text)
+        {
+            if (c >= 0x4E00 && c <= 0x9FFF) return false;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) hasAsciiLetter = true;
+        }
+        return hasAsciiLetter;
+    }
+
+    /// <summary>
+    /// Extracts a clean, concise Chinese word/phrase from an ECDICT multi-line definition
+    /// (e.g. "n. 算法；运算法则\n[计] 算法" -> "算法") for direct commit / replace.
+    /// </summary>
+    public static string ExtractConciseChineseFromEcdict(string ecdictTranslation)
+    {
+        if (string.IsNullOrWhiteSpace(ecdictTranslation)) return string.Empty;
+
+        string firstLine = ecdictTranslation
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()?.Trim() ?? string.Empty;
+
+        // Strip leading part-of-speech prefix like "n. ", "vt. ", "adj. ", "a. "
+        int dotIdx = firstLine.IndexOf('.');
+        if (dotIdx > 0 && dotIdx <= 6 && firstLine[..dotIdx].All(c => char.IsAsciiLetter(c) || c == '&'))
+        {
+            firstLine = firstLine[(dotIdx + 1)..].Trim();
+        }
+
+        // Strip leading bracketed domain tag like "[计] "
+        if (firstLine.StartsWith('['))
+        {
+            int close = firstLine.IndexOf(']');
+            if (close > 0 && close < firstLine.Length - 1)
+            {
+                firstLine = firstLine[(close + 1)..].Trim();
+            }
+        }
+
+        // Take first meaning before ',', '，', ';', '；'
+        int sep = firstLine.IndexOfAny([',', '，', ';', '；']);
+        if (sep > 0)
+        {
+            firstLine = firstLine[..sep].Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(firstLine) ? ecdictTranslation.Trim() : firstLine;
+    }
+
     private void StartTranslationLocked()
     {
         CancelActiveCtsLocked();
@@ -1138,14 +1334,42 @@ public sealed class InputSessionStateMachine : IDisposable
         _boundHwnd = _currentHwnd;
         ulong boundHwndSnapshot = _boundHwnd;
         _englishPreview = string.Empty;
+        _dictionaryHint = string.Empty;
+
+        bool allowEnToZh = _settingsAccessor?.Invoke().EnableEnToZhInputMode ?? true;
+        _activeDirection = (_isEnToZhInputMode || (allowEnToZh && LooksLikePureEnglish(_chineseDraft)))
+            ? TranslationDirection.EnToZh
+            : TranslationDirection.ZhToEn;
+
+        string sourceText = _chineseDraft.Trim();
+        bool showEcdict = _settingsAccessor?.Invoke().ShowEcdictInSingleWordTranslate ?? true;
+
+        // Fast-path: single English word with ECDICT dictionary mode enabled -> instant offline lookup!
+        if (_activeDirection == TranslationDirection.EnToZh && showEcdict && _ecdict != null)
+        {
+            var entry = _ecdict.LookupWord(sourceText);
+            if (entry != null)
+            {
+                string phonetic = string.IsNullOrWhiteSpace(entry.Phonetic) ? string.Empty : $"/{entry.Phonetic}/  ";
+                _dictionaryHint = $"{phonetic}{entry.Translation}".Trim();
+                _englishPreview = ExtractConciseChineseFromEcdict(entry.Translation);
+                _phase = SessionPhase.PreviewReady;
+                _statusMessage = "词典就绪 · 按 空格 上屏简洁译词 · Esc 取消并保留原文";
+                LogLocked($"Instant ECDICT En->Zh req#{reqId} word='{sourceText}' commit='{_englishPreview}'");
+                return;
+            }
+        }
+
         _phase = SessionPhase.Translating;
-        _statusMessage = $"正在翻译 (#{reqId})… 可按 Esc 取消";
+        _statusMessage = _activeDirection == TranslationDirection.EnToZh
+            ? $"正在英译中 (#{reqId})… 可按 Esc 取消"
+            : $"正在翻译 (#{reqId})… 可按 Esc 取消";
 
         var cts = new CancellationTokenSource();
         _activeCts = cts;
-        var request = new TranslationRequest(reqId, _chineseDraft, _boundContextVersion);
+        var request = new TranslationRequest(reqId, sourceText, _boundContextVersion, _activeDirection);
 
-        LogLocked($"Start translate req#{reqId} ctx=v{_boundContextVersion} hwnd=0x{boundHwndSnapshot:X} draftLen={_chineseDraft.Length}");
+        LogLocked($"Start translate ({_activeDirection}) req#{reqId} ctx=v{_boundContextVersion} hwnd=0x{boundHwndSnapshot:X} draftLen={sourceText.Length}");
 
         _ = Task.Run(async () =>
         {
@@ -1266,7 +1490,9 @@ public sealed class InputSessionStateMachine : IDisposable
         _selectedCandidateIndex = 0;
         _chineseDraft = string.Empty;
         _englishPreview = string.Empty;
+        _dictionaryHint = string.Empty;
         _statusMessage = string.Empty;
+        _activeDirection = _isEnToZhInputMode ? TranslationDirection.EnToZh : TranslationDirection.ZhToEn;
         _phase = SessionPhase.Idle;
         _boundContextVersion = 0;
         _boundHwnd = 0;
@@ -1292,7 +1518,10 @@ public sealed class InputSessionStateMachine : IDisposable
             IsVisible: _phase != SessionPhase.Idle,
             SelectedCandidateIndex: selIdx,
             IsPersistentDraftMode: _isPersistentDraftMode,
-            IsHalfWidthPunctuation: _isHalfWidthPunctuation);
+            IsHalfWidthPunctuation: _isHalfWidthPunctuation,
+            IsEnToZhInputMode: _isEnToZhInputMode,
+            ActiveDirection: _activeDirection,
+            DictionaryHint: _dictionaryHint);
     }
 
     private void NotifySnapshot()

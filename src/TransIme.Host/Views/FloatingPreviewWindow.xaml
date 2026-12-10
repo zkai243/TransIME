@@ -81,14 +81,33 @@
                 <WrapPanel x:Name="CandidatesPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <!-- Chinese Draft Box -->
+            <!-- Chinese / English Source Draft Box -->
             <Border x:Name="ChineseDraftBorder" Background="#262D3B" CornerRadius="6" Padding="8,6" Margin="0,4,0,6" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="中文原文" Foreground="#8B98B0" FontSize="10.5"/>
+                    <TextBlock x:Name="SourceDraftLabel" Text="中文原文" Foreground="#8B98B0" FontSize="10.5"/>
                     <TextBlock x:Name="ChineseDraftText"
                                Foreground="#FFFFFF"
                                FontSize="15"
                                FontWeight="Medium"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Optional ECDICT Dictionary Hint Box (for single-word En->Zh) -->
+            <Border x:Name="DictionaryHintBorder"
+                    Background="#1F2937"
+                    BorderBrush="#3A4A63"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="8,6"
+                    Margin="0,0,0,6"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="ECDICT 本地词典释义" Foreground="#79C0FF" FontSize="10.5"/>
+                    <TextBlock x:Name="DictionaryHintText"
+                               Foreground="#DCE8F8"
+                               FontSize="12.5"
                                TextWrapping="Wrap"
                                Margin="0,2,0,0"/>
                 </StackPanel>

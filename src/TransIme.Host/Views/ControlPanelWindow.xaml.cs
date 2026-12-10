@@ -93,6 +93,10 @@ public partial class ControlPanelWindow : Window
         TimeoutBox.Text = _settings.TimeoutSeconds.ToString();
         RetriesBox.Text = _settings.MaxRetries.ToString();
         ClipboardFallbackCheckBox.IsChecked = _settings.EnableClipboardFallback;
+        EnableEnToZhInputModeCheckBox.IsChecked = _settings.EnableEnToZhInputMode;
+        EnableSelectionReplaceCheckBox.IsChecked = _settings.EnableSelectionReplace;
+        SingleWordWithEcdictRadio.IsChecked = _settings.ShowEcdictInSingleWordTranslate;
+        SingleWordDirectRadio.IsChecked = !_settings.ShowEcdictInSingleWordTranslate;
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -361,6 +365,16 @@ public partial class ControlPanelWindow : Window
         _settings.EnableClipboardFallback = ClipboardFallbackCheckBox.IsChecked == true;
         _settingsStore.Save(_settings);
         AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] EnableClipboardFallback -> {_settings.EnableClipboardFallback}");
+    }
+
+    private void TranslationBehaviorChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        _settings.EnableEnToZhInputMode = EnableEnToZhInputModeCheckBox.IsChecked == true;
+        _settings.EnableSelectionReplace = EnableSelectionReplaceCheckBox.IsChecked == true;
+        _settings.ShowEcdictInSingleWordTranslate = SingleWordWithEcdictRadio.IsChecked == true;
+        _settingsStore.Save(_settings);
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translation behavior: EnToZhInput={_settings.EnableEnToZhInputMode}, SelectionReplace={_settings.EnableSelectionReplace}, SingleWordEcdict={_settings.ShowEcdictInSingleWordTranslate}");
     }
 
     private async void TestSelectionLookup_Click(object sender, RoutedEventArgs e)

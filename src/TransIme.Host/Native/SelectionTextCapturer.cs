@@ -257,6 +257,67 @@ public static class SelectionTextCapturer
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 
+    public static async Task ReplaceSelectionWithTextAsync(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+
+        DataObject? priorSnapshot = null;
+        bool hadAnyPriorContent = false;
+        uint seqAfterSet = 0;
+
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            priorSnapshot = SnapshotClipboardSafe(out hadAnyPriorContent);
+            try
+            {
+                Clipboard.SetText(text);
+                seqAfterSet = GetClipboardSequenceNumber();
+            }
+            catch { }
+        });
+
+        SendCleanCtrlV();
+        await Task.Delay(120);
+
+        uint seqNow = GetClipboardSequenceNumber();
+        if (SelectionTranslationService.ShouldRestoreClipboard(seqAfterSet, seqNow))
+        {
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    if (hadAnyPriorContent && priorSnapshot != null)
+                    {
+                        Clipboard.SetDataObject(priorSnapshot, true);
+                    }
+                    else
+                    {
+                        Clipboard.Clear();
+                    }
+                }
+                catch { }
+            });
+        }
+    }
+
+    private static void SendCleanCtrlV()
+    {
+        var inputs = new[]
+        {
+            MakeKeyInput(0xA4, keyUp: true),  // VK_LMENU up
+            MakeKeyInput(0xA5, keyUp: true),  // VK_RMENU up
+            MakeKeyInput(0x12, keyUp: true),  // VK_MENU up
+            MakeKeyInput(0xA0, keyUp: true),  // VK_LSHIFT up
+            MakeKeyInput(0xA1, keyUp: true),  // VK_RSHIFT up
+            MakeKeyInput(0x10, keyUp: true),  // VK_SHIFT up
+            MakeKeyInput(0xA2, keyUp: false), // VK_LCONTROL down
+            MakeKeyInput(0x56, keyUp: false), // VK_V down
+            MakeKeyInput(0x56, keyUp: true),  // VK_V up
+            MakeKeyInput(0xA2, keyUp: true),  // VK_LCONTROL up
+        };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
     private static INPUT MakeKeyInput(ushort vk, bool keyUp)
     {
         ushort scan = (ushort)MapVirtualKey(vk, 0);

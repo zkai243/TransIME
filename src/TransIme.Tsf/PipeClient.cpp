@@ -329,6 +329,7 @@ HostResponse PipeClient::ParseResponse(const std::string& jsonLine) {
     resp.shouldCommit = ExtractJsonBool(jsonLine, "shouldCommit", false);
     resp.sessionActive = ExtractJsonBool(jsonLine, "sessionActive", false);
     resp.asciiMode = ExtractJsonBool(jsonLine, "asciiMode", false);
+    resp.enToZhMode = ExtractJsonBool(jsonLine, "enToZhMode", false);
     resp.requestId = ExtractJsonInt64(jsonLine, "requestId", 0);
     resp.contextVersion = ExtractJsonInt64(jsonLine, "contextVersion", 0);
     std::string textUtf8 = ExtractJsonString(jsonLine, "commitText");

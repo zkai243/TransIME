@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using TransIme.Core.StateMachine;
+using TransIme.Core.Translation;
 using TransIme.Host.Native;
 using Color = System.Windows.Media.Color;
 
@@ -90,7 +91,9 @@ public partial class FloatingPreviewWindow : Window
         CompactHintText.Visibility = Visibility.Collapsed;
         CandidatesRow.Visibility = Visibility.Collapsed;
         ChineseDraftBorder.Visibility = Visibility.Visible;
+        SourceDraftLabel.Text = "模式提示";
         ChineseDraftText.Text = detail;
+        DictionaryHintBorder.Visibility = Visibility.Collapsed;
         EnglishPreviewBorder.Visibility = Visibility.Collapsed;
         FooterBar.Visibility = Visibility.Collapsed;
 
@@ -180,16 +183,22 @@ public partial class FloatingPreviewWindow : Window
             CandidatesRow.Visibility = Visibility.Collapsed;
         }
 
+        bool isEnToZh = snap.IsEnToZhInputMode || snap.ActiveDirection == TranslationDirection.EnToZh;
         ChineseDraftBorder.Visibility = showChineseDraft ? Visibility.Visible : Visibility.Collapsed;
+        SourceDraftLabel.Text = isEnToZh ? "英文原文" : "中文原文";
         ChineseDraftText.Text = snap.ChineseDraft;
+
+        bool hasDictHint = !string.IsNullOrWhiteSpace(snap.DictionaryHint);
+        DictionaryHintBorder.Visibility = hasDictHint ? Visibility.Visible : Visibility.Collapsed;
+        DictionaryHintText.Text = snap.DictionaryHint;
 
         string punctTag = snap.IsHalfWidthPunctuation ? " · 半角" : string.Empty;
         PhaseText.Text = snap.Phase switch
         {
-            SessionPhase.Composing => (snap.IsPersistentDraftMode || showChineseDraft)
-                ? $"草稿{punctTag}"
-                : $"中{punctTag}",
-            SessionPhase.Translating => $"翻译中 #{snap.ActiveRequestId}",
+            SessionPhase.Composing => snap.IsEnToZhInputMode
+                ? "EN→ZH"
+                : ((snap.IsPersistentDraftMode || showChineseDraft) ? $"草稿{punctTag}" : $"中{punctTag}"),
+            SessionPhase.Translating => isEnToZh ? $"英译中 #{snap.ActiveRequestId}" : $"翻译中 #{snap.ActiveRequestId}",
             SessionPhase.PreviewReady => "按空格上屏",
             SessionPhase.Error => "翻译失败",
             SessionPhase.ContextInvalidated => "上下文已变更",
@@ -214,7 +223,9 @@ public partial class FloatingPreviewWindow : Window
             {
                 EnglishPreviewBorder.Background = ReadyBgBrush;
                 EnglishPreviewBorder.BorderBrush = ReadyBorderBrush;
-                EnglishLabel.Text = "英文预览（按 空格 确认上屏 · Tab 重译）";
+                EnglishLabel.Text = isEnToZh
+                    ? "中文译文预览（按 空格 确认上屏 · Tab 重译）"
+                    : "英文预览（按 空格 确认上屏 · Tab 重译）";
                 EnglishLabel.Foreground = ReadyTextBrush;
             }
         }

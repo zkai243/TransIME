@@ -80,6 +80,7 @@ private:
     bool m_isInternalEdit = false;
     bool m_sessionActive = false;
     bool m_asciiMode = false;
+    bool m_enToZhMode = false;
     bool m_shiftTapCandidate = false;
     bool m_lastKeyWasDigit = false;
 

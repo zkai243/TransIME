@@ -55,6 +55,9 @@ public sealed class HostReply
     [JsonPropertyName("asciiMode")]
     public bool AsciiMode { get; set; }
 
+    [JsonPropertyName("enToZhMode")]
+    public bool EnToZhMode { get; set; }
+
     [JsonPropertyName("requestId")]
     public long RequestId { get; set; }
 

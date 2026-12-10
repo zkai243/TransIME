@@ -10,6 +10,7 @@ struct HostResponse {
     bool shouldCommit = false;
     bool sessionActive = false;
     bool asciiMode = false;
+    bool enToZhMode = false;
     int64_t requestId = 0;
     int64_t contextVersion = 0;
     std::wstring commitText;

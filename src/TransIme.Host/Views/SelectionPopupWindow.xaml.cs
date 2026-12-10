@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using TransIme.Core.Selection;
+using TransIme.Core.StateMachine;
 using TransIme.Host.Native;
 using Clipboard = System.Windows.Clipboard;
 
@@ -11,8 +12,10 @@ namespace TransIme.Host.Views;
 public partial class SelectionPopupWindow : Window
 {
     private readonly DispatcherTimer _outsideClickTimer;
+    private readonly Func<bool>? _enableReplaceAccessor;
     private bool _nonActivatingApplied;
     private string _latestTranslation = string.Empty;
+    private string _latestReplaceText = string.Empty;
     private int _lastAnchorX;
     private int _lastAnchorY;
     private DateTime _shownUtc;
@@ -20,9 +23,10 @@ public partial class SelectionPopupWindow : Window
 
     public event Action<bool>? PopupVisibilityChanged;
 
-    public SelectionPopupWindow()
+    public SelectionPopupWindow(Func<bool>? enableReplaceAccessor = null)
     {
         InitializeComponent();
+        _enableReplaceAccessor = enableReplaceAccessor;
         _outsideClickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _outsideClickTimer.Tick += CheckOutsideClick;
 
@@ -89,11 +93,13 @@ public partial class SelectionPopupWindow : Window
     public void ShowLoading(string sourceEnglish, CaptureMethod method, int anchorX, int anchorY)
     {
         _latestTranslation = string.Empty;
+        _latestReplaceText = string.Empty;
         SourceText.Text = sourceEnglish.Length > 120 ? sourceEnglish[..120] + "…" : sourceEnglish;
         EngineBadge.Text = "翻译中…";
         PhoneticText.Visibility = Visibility.Collapsed;
         ResultText.Text = "正在查询中文释义…";
         MetaText.Text = method == CaptureMethod.UiAutomation ? "取文：UI Automation" : "取文：安全剪贴板回退";
+        ReplaceButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
 
         ShowAt(anchorX, anchorY);
@@ -102,6 +108,11 @@ public partial class SelectionPopupWindow : Window
     public void ShowResult(SelectionTranslationResult result, CaptureMethod method, int anchorX, int anchorY)
     {
         _latestTranslation = result.Success ? result.ChineseResult : string.Empty;
+        _latestReplaceText = result.Success
+            ? (result.Engine == SelectionSourceEngine.LocalEcdict
+                ? InputSessionStateMachine.ExtractConciseChineseFromEcdict(result.ChineseResult)
+                : result.ChineseResult)
+            : string.Empty;
         SourceText.Text = result.SourceEnglish.Length > 120
             ? result.SourceEnglish[..120] + "…"
             : result.SourceEnglish;
@@ -136,6 +147,8 @@ public partial class SelectionPopupWindow : Window
             _ => "英汉划词"
         };
 
+        bool canReplace = result.Success && method != CaptureMethod.None && (_enableReplaceAccessor?.Invoke() ?? true);
+        ReplaceButton.Visibility = canReplace ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.Visibility = result.Success ? Visibility.Visible : Visibility.Collapsed;
         ShowAt(anchorX, anchorY);
     }
@@ -143,11 +156,13 @@ public partial class SelectionPopupWindow : Window
     public void ShowCaptureError(string message, int anchorX, int anchorY)
     {
         _latestTranslation = string.Empty;
+        _latestReplaceText = string.Empty;
         SourceText.Text = "划词取文提示";
         EngineBadge.Text = "未取到文本";
         PhoneticText.Visibility = Visibility.Collapsed;
         ResultText.Text = message;
         MetaText.Text = "点击「关闭」可退出浮窗";
+        ReplaceButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
         ShowAt(anchorX, anchorY);
     }
@@ -167,6 +182,14 @@ public partial class SelectionPopupWindow : Window
         }
         Win32WindowHelper.PositionNearCaret(this, anchorX, anchorY, 18);
         _outsideClickTimer.Start();
+    }
+
+    private async void ReplaceButton_Click(object sender, RoutedEventArgs e)
+    {
+        string text = _latestReplaceText;
+        if (string.IsNullOrEmpty(text)) return;
+        DismissPopup();
+        await SelectionTextCapturer.ReplaceSelectionWithTextAsync(text);
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
