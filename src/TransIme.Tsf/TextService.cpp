@@ -441,14 +441,15 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     }
 
     bool shift = IsKeyPressed(VK_SHIFT);
+    bool capsLock = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
     bool isCtrlSpaceToggle = ctrl && !shift && !alt && (vk == VK_SPACE);
     bool isCtrlPeriodToggle = !m_asciiMode && ctrl && !shift && !alt && (vk == VK_OEM_PERIOD);
     bool isDraftModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'E');
-    bool isPlainLetter = !ctrl && !alt && !shift && (vk >= 'A' && vk <= 'Z');
+    bool isPlainLetter = !ctrl && !alt && !shift && !capsLock && (vk >= 'A' && vk <= 'Z');
     bool isIdleDigit = !ctrl && !alt && !shift &&
         ((vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9));
     bool isIdleChinesePunct = false;
-    if (!ctrl && !alt) {
+    if (!ctrl && !alt && !capsLock) {
         if (!shift) {
             isIdleChinesePunct = (vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD || vk == VK_OEM_1 ||
                                   vk == VK_OEM_7 || vk == VK_OEM_4 || vk == VK_OEM_6 || vk == VK_OEM_5);
