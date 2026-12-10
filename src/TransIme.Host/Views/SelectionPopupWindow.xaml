@@ -12,7 +12,8 @@
         ResizeMode="NoResize"
         MaxWidth="460"
         MinWidth="300">
-    <Border Background="#F50B1120"
+    <Border x:Name="RootBorder"
+            Background="#F50B1120"
             BorderThickness="1.5"
             CornerRadius="12"
             Padding="14,11"
@@ -30,6 +31,20 @@
             <!-- Top Row: Source Text + Speak Button + Engine Badge -->
             <DockPanel Margin="0,0,0,6">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button x:Name="StarButton"
+                            Content="☆"
+                            ToolTip="收藏到生词本"
+                            Focusable="False"
+                            Padding="6,1"
+                            Margin="0,0,5,0"
+                            FontSize="12.5"
+                            Background="#162238"
+                            Foreground="#FBBF24"
+                            BorderBrush="#243B5E"
+                            BorderThickness="1"
+                            Cursor="Hand"
+                            Visibility="Collapsed"
+                            Click="StarButton_Click"/>
                     <Button x:Name="SpeakButton"
                             Content="🔊"
                             ToolTip="朗读英文发音（系统离线语音）"
@@ -64,7 +79,7 @@
                        Visibility="Collapsed"/>
 
             <!-- Translation Result -->
-            <Border Background="#111A2E" BorderBrush="#1E2E4A" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,9">
+            <Border x:Name="ResultBorder" Background="#111A2E" BorderBrush="#1E2E4A" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,9">
                 <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                     <TextBlock x:Name="ResultText"
                                Foreground="#F8FAFC"

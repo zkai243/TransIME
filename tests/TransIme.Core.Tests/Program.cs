@@ -53,6 +53,7 @@ internal static class Program
             ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync),
             ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync),
             ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync),
+            ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync),
         };
 
         int passed = 0;
@@ -1135,5 +1136,65 @@ internal static class Program
         Require(rq.Any(c => c.Text == "2026年12月10日"), "Expected 'rq' to produce formatted Chinese date");
         var emoji = ChineseTextHelper.GetDynamicCandidates("kaixin");
         Require(emoji.Any(c => c.Text == "😄"), "Expected 'kaixin' to produce 😄 emoji");
+    }
+
+    private static Task TestV070FeaturesAsync()
+    {
+        // 1. 'v' mode inline calculator & Chinese number / RMB uppercase
+        var numCands = ChineseTextHelper.GetVModeCandidates("v1234");
+        Require(numCands.Any(c => c.Text == "一千二百三十四"), "Expected lowercase Chinese '一千二百三十四'");
+        Require(numCands.Any(c => c.Text == "壹仟贰佰叁拾肆"), "Expected uppercase Chinese '壹仟贰佰叁拾肆'");
+        Require(numCands.Any(c => c.Text == "壹仟贰佰叁拾肆元整"), "Expected RMB uppercase '壹仟贰佰叁拾肆元整'");
+
+        var rmbCands = ChineseTextHelper.GetVModeCandidates("v123.45");
+        Require(rmbCands.Any(c => c.Text == "壹佰贰拾叁元肆角伍分"), "Expected RMB '壹佰贰拾叁元肆角伍分'");
+
+        var mathCands = ChineseTextHelper.GetVModeCandidates("v(15+25)*3");
+        Require(mathCands.Count >= 2 && mathCands[0].Text == "120" && mathCands[1].Text == "(15+25)*3=120",
+            $"Unexpected math candidates: {string.Join(", ", mathCands.Select(c => c.Text))}");
+
+        var powCands = ChineseTextHelper.GetVModeCandidates("v2^10");
+        Require(powCands.Any(c => c.Text == "1024"), "Expected 2^10 == 1024");
+
+        // 2. End-to-end 'v' mode through InputSessionStateMachine (v1234 + Space -> 一千二百三十四, v2+3 + Space -> 5)
+        var settings = new AppSettings { DirectChineseCommitByDefault = true };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), new MockTranslationProvider(), () => settings);
+        sm.HandleRequest(KeyDown('V'));
+        sm.HandleRequest(KeyDown('1'));
+        sm.HandleRequest(KeyDown('2'));
+        sm.HandleRequest(KeyDown('3'));
+        sm.HandleRequest(KeyDown('4'));
+        Require(sm.GetSnapshot().PinyinBuffer == "v1234", $"Expected PinyinBuffer 'v1234', got '{sm.GetSnapshot().PinyinBuffer}'");
+        var vCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(vCommit.ShouldCommit && vCommit.CommitText == "一千二百三十四",
+            $"Expected v1234 commit '一千二百三十四', got '{vCommit.CommitText}'");
+
+        sm.HandleRequest(KeyDown('V'));
+        sm.HandleRequest(KeyDown('2'));
+        sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBB, Shift = true, ContextVersion = 1, Hwnd = 1001 }); // '+'
+        sm.HandleRequest(KeyDown('3'));
+        var mathCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(mathCommit.ShouldCommit && mathCommit.CommitText == "5",
+            $"Expected v2+3 commit '5', got '{mathCommit.CommitText}'");
+
+        // 3. Vocabulary starring persistence & CSV export
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeV070Test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new TranslationHistoryStore(tempDir);
+            store.Add("algorithm", "n. 算法", "EN→ZH", "ECDICT", isWord: true);
+            Require(!store.IsStarred("algorithm"), "New history entry should not be starred by default");
+            bool starred = store.ToggleStar("algorithm", "n. 算法", "EN→ZH", "ECDICT", isWord: true);
+            Require(starred && store.IsStarred("algorithm"), "ToggleStar must mark word as starred");
+
+            var reloaded = new TranslationHistoryStore(tempDir);
+            Require(reloaded.IsStarred("algorithm"), "Starred state must persist across restarts");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+
+        return Task.CompletedTask;
     }
 }

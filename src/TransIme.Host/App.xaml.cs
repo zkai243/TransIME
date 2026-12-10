@@ -124,7 +124,9 @@ public partial class App : System.Windows.Application
         _selectionService = new SelectionTranslationService(_ecdict, _switchableTranslator);
         _selectionPopup = new SelectionPopupWindow(
             () => _settings.EnableSelectionReplace,
-            () => _settings.AutoSpeakSelectionWord);
+            () => _settings.AutoSpeakSelectionWord,
+            _historyStore,
+            () => _settings);
         _hotkeyManager = new GlobalHotkeyManager();
 
         _selectionPopup.PopupVisibilityChanged += (visible, canReplace) =>

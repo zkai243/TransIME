@@ -885,6 +885,22 @@
                                     <TextBlock Text="针对高分屏（2K / 4K）可调大候选词字号" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
                                 </StackPanel>
                             </DockPanel>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="ThemeDarkRadio" GroupName="FloatTheme" Content="赛博深色" Style="{StaticResource Pill}" Checked="TranslationBehaviorChanged"/>
+                                        <RadioButton x:Name="ThemeLightRadio" GroupName="FloatTheme" Content="纯净浅色" Style="{StaticResource Pill}" Checked="TranslationBehaviorChanged"/>
+                                        <RadioButton x:Name="ThemeAutoRadio" GroupName="FloatTheme" Content="跟随系统" Style="{StaticResource Pill}" Checked="TranslationBehaviorChanged"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="悬浮窗外观主题" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="支持候选用词浮窗与划词卡片一键切换深色 / 浅色或自动跟随 Windows 主题" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
 
@@ -917,7 +933,7 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="- / =" Style="{StaticResource KeyText}"/></Border>
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="↑ ↓ ← →" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="翻页候选词（亦支持 PageUp/PageDown）或移动高亮候选，Enter 直接上屏拼音" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <TextBlock Text="翻页候选词（亦支持 PageUp/PageDown 与鼠标滚轮）或移动高亮候选，Enter 直接上屏拼音" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + ." Style="{StaticResource KeyText}"/></Border>
@@ -927,8 +943,8 @@
                                 <TextBlock Text="中英标点 · 简繁切换 · 中译英草稿 · 英译中模式" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Caps Lock / Shift+字母" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="直出大写英文；数字后紧跟 . 或 : 自动保持半角（如 3.14、19:30）" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="v 模式 / rq / sj" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="输入 v1234 转中文/金额大写、v(15+25)*3 实时计算；rq/sj/xq 出日期时间；Caps Lock 直出大写英文" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -1214,6 +1230,7 @@
                             <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" Margin="10,0,0,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton x:Name="HistoryFilterAllRadio" GroupName="HistoryFilter" Content="全部" IsChecked="True" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
+                                    <RadioButton x:Name="HistoryFilterStarredRadio" GroupName="HistoryFilter" Content="★ 生词本" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
                                     <RadioButton x:Name="HistoryFilterWordRadio" GroupName="HistoryFilter" Content="仅单词" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
                                     <RadioButton x:Name="HistoryFilterSentenceRadio" GroupName="HistoryFilter" Content="仅句子" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
                                 </StackPanel>

@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🚀 What's New in `v0.6.0`**
-> - **Direct-Commit vs. Draft-First Toggle**: Switch freely between familiar direct Chinese commit (`Space` commits Chinese, `Tab` translates) and the classic real-time sentence translation draft mode.
-> - **Mixed-Language Direction Fix**: Replaced naive CJK presence checks with dominant-language ratio detection (`IsPrimarilyChinese`), fixing English sentences containing a few Chinese words being misrouted to `ZH → EN`.
-> - **Mainstream IME Upgrades**: Added **Fuzzy Pinyin (模糊音)**, **`Ctrl+Shift+F` Simplified ↔ Traditional toggle**, **Date/Time/Weekday (`rq`/`sj`/`xq`) & Emoji smart candidates**, **Horizontal/Vertical bar & 5–9 candidates & 13–18 px font customization**, **UWP/AppContainer pipe ACL**, and a **GitHub auto-update checker**.
+> **🚀 What's New in `v0.7.0`**
+> - **`v` Mode Inline Calculator & Chinese/RMB Numbers**: Type `v1234` or `v123.45` for Chinese & financial RMB uppercase, or `v(15+25)*3` / `v2^10` for instant math evaluation.
+> - **One-Click Vocabulary Starring & Adaptive Floating Themes**: Star looked-up words directly on the selection card (`☆/★`), filter by starred vocabulary, switch floating popups between Dark / Light / Follow Windows Theme, and page candidates with the mouse wheel.
+> - **Bug Fixes**: Fixed overlapping offline TTS speech & COM leaks by reusing a single `SAPI.SpVoice` instance, and fixed arrow-key navigation bounds for smart candidates.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v0.6.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
-| **Portable ZIP** | `TransIME-v0.6.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Installer (Recommended)** | `TransIME-Setup-v0.7.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
+| **Portable ZIP** | `TransIME-v0.7.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 
@@ -123,7 +123,7 @@ After installation, press **`Win + Space`** and select **TransIME** to start typ
 | Simplified ↔ Traditional Toggle | `Ctrl + Shift + F` | Switches Simplified / Traditional Chinese output on the fly (displays `繁` badge) |
 | Full-Width / Half-Width Punctuation | `Ctrl + .` | Toggles Chinese/English punctuation (`.` and `:` after digits stay half-width, e.g., `3.14`, `19:30`) |
 | Global Bidirectional Selection Lookup | `Ctrl + Shift + D` / `Ctrl + Alt + T` | Auto-detects `EN → ZH` / `ZH → EN` selections; supports `Enter` in-place replacement & `🔊` offline TTS |
-| Smart Quick Candidates | Type `rq` / `sj` / `xq` / `kaixin` etc. | Surfaces live Date, Time, Weekday, and common Emoji candidates automatically |
+| Smart Quick Candidates & Calculator | Type `v1234` / `v(15+25)*3` / `rq` / `sj` / `kaixin` | Inline math calculator, Chinese/RMB uppercase numbers, live Date/Time/Weekday, and Emoji candidates |
 
 ---
 
@@ -194,17 +194,17 @@ TransIME/
 ### Commands
 
 ```powershell
-# 1. Build C++ TSF/UIA DLLs + .NET 8 Host + run all 28 automated acceptance & regression tests
+# 1. Build C++ TSF/UIA DLLs + .NET 8 Host + run all 29 automated acceptance & regression tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
 # 2. Register / Unregister the dev TSF IME (requires Administrator UAC)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. Package portable ZIP (outputs release/TransIME-v0.6.0-win-x64.zip)
+# 3. Package portable ZIP (outputs release/TransIME-v0.7.0-win-x64.zip)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. Build Inno Setup 6 installer (outputs release/TransIME-Setup-v0.6.0-win-x64.exe)
+# 4. Build Inno Setup 6 installer (outputs release/TransIME-Setup-v0.7.0-win-x64.exe)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

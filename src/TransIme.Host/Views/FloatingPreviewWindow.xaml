@@ -12,7 +12,8 @@
         ResizeMode="NoResize"
         MaxWidth="540"
         MinWidth="260">
-    <Border Background="#F20B1120"
+    <Border x:Name="RootBorder"
+            Background="#F20B1120"
             BorderThickness="1.5"
             CornerRadius="12"
             Padding="12,9"

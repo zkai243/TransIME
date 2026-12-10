@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace TransIme.Host.Native;
@@ -144,5 +145,23 @@ public static class Win32WindowHelper
             window.Left = physX / scaleX;
             window.Top = physY / scaleY;
         }
+    }
+
+    public static bool ShouldUseLightTheme(string? floatingThemeMode)
+    {
+        if (string.Equals(floatingThemeMode, "Light", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(floatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                if (key?.GetValue("AppsUseLightTheme") is int val)
+                {
+                    return val == 1;
+                }
+            }
+            catch { }
+        }
+        return false;
     }
 }

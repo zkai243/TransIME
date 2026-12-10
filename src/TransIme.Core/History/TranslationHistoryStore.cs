@@ -9,7 +9,8 @@ public sealed record HistoryEntry(
     string Translation,
     string Direction,
     string Engine,
-    bool IsWord);
+    bool IsWord,
+    bool IsStarred = false);
 
 /// <summary>
 /// Thread-safe local translation history & vocabulary book persisted as JSON in %LOCALAPPDATA%\TransIME\history.json.
@@ -50,7 +51,7 @@ public sealed class TranslationHistoryStore
 
         lock (_sync)
         {
-            // Deduplicate consecutive identical entries
+            // Deduplicate consecutive identical entries (preserve star state)
             if (_entries.Count > 0 &&
                 string.Equals(_entries[0].Source, s, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_entries[0].Translation, t, StringComparison.Ordinal))
@@ -58,15 +59,56 @@ public sealed class TranslationHistoryStore
                 return;
             }
 
-            _entries.Insert(0, new HistoryEntry(DateTime.UtcNow, s, t, direction, engine, isWord));
+            bool wasStarred = _entries.Any(e => e.IsStarred && string.Equals(e.Source, s, StringComparison.OrdinalIgnoreCase));
+            _entries.Insert(0, new HistoryEntry(DateTime.UtcNow, s, t, direction, engine, isWord, wasStarred));
             if (_entries.Count > MaxEntries)
             {
-                _entries.RemoveRange(MaxEntries, _entries.Count - MaxEntries);
+                // Prefer evicting oldest non-starred entries first
+                int evictIdx = _entries.FindLastIndex(e => !e.IsStarred);
+                if (evictIdx < 0) evictIdx = _entries.Count - 1;
+                _entries.RemoveAt(evictIdx);
             }
             SaveToDiskLocked();
         }
 
         HistoryChanged?.Invoke();
+    }
+
+    public bool IsStarred(string source)
+    {
+        string s = source.Trim();
+        if (string.IsNullOrEmpty(s)) return false;
+        lock (_sync)
+        {
+            return _entries.Any(e => e.IsStarred && string.Equals(e.Source, s, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    public bool ToggleStar(string source, string translation, string direction, string engine, bool isWord)
+    {
+        string s = source.Trim();
+        string t = translation.Trim();
+        if (string.IsNullOrEmpty(s)) return false;
+
+        bool nowStarred;
+        lock (_sync)
+        {
+            int idx = _entries.FindIndex(e => string.Equals(e.Source, s, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                nowStarred = !_entries[idx].IsStarred;
+                _entries[idx] = _entries[idx] with { IsStarred = nowStarred };
+            }
+            else
+            {
+                nowStarred = true;
+                _entries.Insert(0, new HistoryEntry(DateTime.UtcNow, s, t, direction, engine, isWord, true));
+            }
+            SaveToDiskLocked();
+        }
+
+        HistoryChanged?.Invoke();
+        return nowStarred;
     }
 
     public void Clear()
@@ -83,12 +125,13 @@ public sealed class TranslationHistoryStore
     {
         IReadOnlyList<HistoryEntry> snapshot = GetAll();
         var sb = new StringBuilder();
-        sb.AppendLine("Timestamp,Direction,Type,Source,Translation,Engine");
+        sb.AppendLine("Timestamp,Direction,Type,Starred,Source,Translation,Engine");
         foreach (var e in snapshot)
         {
             string localTime = e.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
             string kind = e.IsWord ? "Word" : "Sentence";
-            sb.AppendLine($"{CsvEscape(localTime)},{CsvEscape(e.Direction)},{kind},{CsvEscape(e.Source)},{CsvEscape(e.Translation)},{CsvEscape(e.Engine)}");
+            string star = e.IsStarred ? "Yes" : "No";
+            sb.AppendLine($"{CsvEscape(localTime)},{CsvEscape(e.Direction)},{kind},{star},{CsvEscape(e.Source)},{CsvEscape(e.Translation)},{CsvEscape(e.Engine)}");
         }
         File.WriteAllText(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
     }

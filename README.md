@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🚀 最新版本 `v0.6.0` 已发布！**
-> - **默认模式自由切换**：新增「默认中文直接上屏 / 原版整句草稿模式」开关，随心切换打字习惯。
-> - **中英混排精准识别**：升级主导语言占比判定，彻底修复英文句子夹带少量汉字时的翻译方向误判。
-> - **输入体验全面对齐主流输入法**：新增 **模糊音**、**`Ctrl+Shift+F` 实时简繁切换**、**日期/时间/星期 (`rq`/`sj`/`xq`) & Emoji 快捷候选**、**横竖排/5–9 候选/字体大小定制**、**UWP 沙箱应用兼容** 以及 **GitHub 自动更新检查**。
+> **🚀 最新版本 `v0.7.0` 已发布！**
+> - **`v` 模式计算器 & 金额大写**：输入 `v1234` / `v123.45` 自动转中文/人民币大写，输入 `v(15+25)*3` 实时计算并空格上屏。
+> - **划词一键收藏生词 & 浮窗浅/深/跟随系统主题**：划词卡片内置 `☆/★` 生词收藏按钮，候选栏与划词浮窗支持深色/浅色/跟随 Windows 主题及滚轮翻页。
+> - **稳定性修复**：修复离线 TTS 连续点击叠音与 COM 泄漏，修复动态候选方向键导航计数。
 > - 👉 查看完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@
 
 | 安装方式 | 文件名 | 说明 |
 | :--- | :--- | :--- |
-| **一键安装程序（推荐）** | `TransIME-Setup-v0.6.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
-| **绿色便携版** | `TransIME-v0.6.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
+| **一键安装程序（推荐）** | `TransIME-Setup-v0.7.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
+| **绿色便携版** | `TransIME-v0.7.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
 
 安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
 
@@ -123,7 +123,7 @@
 | 简 / 繁体实时切换 | `Ctrl + Shift + F` | 实时切换简体/繁体中文输出（浮窗显示 `繁` 徽章） |
 | 中 / 英标点切换 | `Ctrl + .` | 切换全角/半角标点（数字后的 `.` 与 `:` 自动保持半角，如 `3.14`、`19:30`） |
 | 全局双向划词翻译 | `Ctrl + Shift + D` / `Ctrl + Alt + T` | 自动识别中英选区，`Enter` 一键原地替换，支持 `🔊` 离线朗读 |
-| 快捷智能候选 | 输入 `rq` / `sj` / `xq` / `kaixin` 等 | 自动置顶当前日期、时间、星期及常用 Emoji 表情候选 |
+| 快捷智能候选与计算器 | 输入 `v1234` / `v(15+25)*3` / `rq` / `sj` / `kaixin` | 支持内联四则运算、中文/人民币大写、当前日期时间星期及常用 Emoji 表情候选 |
 
 ---
 
@@ -194,17 +194,17 @@ TransIME/
 ### 编译与打包命令
 
 ```powershell
-# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部 28 项自动化验收与回归测试
+# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部 29 项自动化验收与回归测试
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
 # 2. 开发环境注册 / 卸载系统输入法（需管理员 UAC 确认）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 打包绿色便携版 ZIP（输出至 release/TransIME-v0.6.0-win-x64.zip）
+# 3. 打包绿色便携版 ZIP（输出至 release/TransIME-v0.7.0-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（输出至 release/TransIME-Setup-v0.6.0-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（输出至 release/TransIME-Setup-v0.7.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

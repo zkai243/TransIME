@@ -31,7 +31,7 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v0.6.0";
+    private const string CurrentAppVersion = "v0.7.0";
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 
@@ -127,6 +127,9 @@ public partial class ControlPanelWindow : Window
         FontSize16Radio.IsChecked = _settings.CandidateFontSize == 16;
         FontSize18Radio.IsChecked = _settings.CandidateFontSize >= 18;
         FontSize14Radio.IsChecked = _settings.CandidateFontSize == 14 || (_settings.CandidateFontSize != 13 && _settings.CandidateFontSize != 16 && _settings.CandidateFontSize < 18);
+        ThemeLightRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Light", StringComparison.OrdinalIgnoreCase);
+        ThemeAutoRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase);
+        ThemeDarkRadio.IsChecked = !ThemeLightRadio.IsChecked.GetValueOrDefault() && !ThemeAutoRadio.IsChecked.GetValueOrDefault();
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -417,6 +420,10 @@ public partial class ControlPanelWindow : Window
         else if (FontSize18Radio.IsChecked == true) _settings.CandidateFontSize = 18;
         else _settings.CandidateFontSize = 14;
 
+        if (ThemeLightRadio.IsChecked == true) _settings.FloatingThemeMode = "Light";
+        else if (ThemeAutoRadio.IsChecked == true) _settings.FloatingThemeMode = "Auto";
+        else _settings.FloatingThemeMode = "Dark";
+
         if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
         else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
         else if (ToneTechRadio.IsChecked == true) _settings.Tone = TranslationTone.TechnicalDocs;
@@ -543,7 +550,11 @@ public partial class ControlPanelWindow : Window
         HistoryListPanel.Children.Clear();
         IEnumerable<HistoryEntry> query = _historyStore.GetAll();
 
-        if (HistoryFilterWordRadio?.IsChecked == true)
+        if (HistoryFilterStarredRadio?.IsChecked == true)
+        {
+            query = query.Where(e => e.IsStarred);
+        }
+        else if (HistoryFilterWordRadio?.IsChecked == true)
         {
             query = query.Where(e => e.IsWord);
         }
@@ -590,6 +601,18 @@ public partial class ControlPanelWindow : Window
             var dock = new DockPanel();
             var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(actions, Dock.Right);
+
+            var starBtn = new System.Windows.Controls.Button
+            {
+                Content = entry.IsStarred ? "★" : "☆",
+                ToolTip = entry.IsStarred ? "移出生词本" : "收藏到生词本",
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24)),
+                Padding = new Thickness(7, 3, 7, 3),
+                Margin = new Thickness(6, 0, 0, 0),
+                Style = (Style)FindResource("SecondaryButton")
+            };
+            starBtn.Click += (_, _) => _historyStore.ToggleStar(entry.Source, entry.Translation, entry.Direction, entry.Engine, entry.IsWord);
+            actions.Children.Add(starBtn);
 
             string speakText = entry.Direction == "ZH→EN" ? entry.Translation : entry.Source;
             var speakBtn = new System.Windows.Controls.Button

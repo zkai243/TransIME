@@ -21,13 +21,29 @@ public partial class FloatingPreviewWindow : Window
     private static readonly SolidColorBrush ReadyTextBrush = CreateFrozenBrush(0x7E, 0xE7, 0x87);
     private static readonly SolidColorBrush ActiveCandBgBrush = CreateFrozenBrush(0x1F, 0x6F, 0xEB);
     private static readonly SolidColorBrush InactiveCandBgBrush = CreateFrozenBrush(0x26, 0x2D, 0x3B);
+    private static readonly SolidColorBrush LightInactiveCandBgBrush = CreateFrozenBrush(0xE2, 0xE8, 0xF0);
     private static readonly SolidColorBrush ActiveCandTextBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
     private static readonly SolidColorBrush InactiveCandTextBrush = CreateFrozenBrush(0xE6, 0xED, 0xF3);
+    private static readonly SolidColorBrush LightInactiveCandTextBrush = CreateFrozenBrush(0x0F, 0x17, 0x2A);
     private static readonly SolidColorBrush CandIndexBrush = CreateFrozenBrush(0x8B, 0x98, 0xB0);
+    private static readonly SolidColorBrush LightCandIndexBrush = CreateFrozenBrush(0x64, 0x74, 0x8B);
+    private static readonly SolidColorBrush DarkRootBgBrush = CreateFrozenBrushA(0xF2, 0x0B, 0x11, 0x20);
+    private static readonly SolidColorBrush LightRootBgBrush = CreateFrozenBrushA(0xF5, 0xFA, 0xFC, 0xFF);
+    private static readonly SolidColorBrush DarkDraftBgBrush = CreateFrozenBrush(0x26, 0x2D, 0x3B);
+    private static readonly SolidColorBrush LightDraftBgBrush = CreateFrozenBrush(0xEC, 0xF2, 0xF8);
+    private static readonly SolidColorBrush DarkPinyinBrush = CreateFrozenBrush(0x8C, 0xC2, 0xFF);
+    private static readonly SolidColorBrush LightPinyinBrush = CreateFrozenBrush(0x02, 0x84, 0xC7);
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
         var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static SolidColorBrush CreateFrozenBrushA(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
         brush.Freeze();
         return brush;
     }
@@ -69,6 +85,14 @@ public partial class FloatingPreviewWindow : Window
             if (IsVisible)
             {
                 Win32WindowHelper.PositionNearCaret(this, _lastCaretX, _lastCaretY, _lastCaretH);
+            }
+        };
+        PreviewMouseWheel += (_, args) =>
+        {
+            if (CandidatesRow.Visibility == Visibility.Visible)
+            {
+                args.Handled = true;
+                _stateMachine.RequestPageFromUi(next: args.Delta < 0);
             }
         };
     }
@@ -140,6 +164,12 @@ public partial class FloatingPreviewWindow : Window
         var settings = _settingsAccessor?.Invoke();
         bool verticalLayout = settings?.VerticalCandidateLayout ?? false;
         int candFontSize = Math.Clamp(settings?.CandidateFontSize ?? 14, 12, 20);
+        bool isLight = Win32WindowHelper.ShouldUseLightTheme(settings?.FloatingThemeMode);
+
+        RootBorder.Background = isLight ? LightRootBgBrush : DarkRootBgBrush;
+        PinyinText.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
+        ChineseDraftBorder.Background = isLight ? LightDraftBgBrush : DarkDraftBgBrush;
+        ChineseDraftText.Foreground = isLight ? LightInactiveCandTextBrush : ActiveCandTextBrush;
 
         CandidatesPanel.Orientation = verticalLayout
             ? System.Windows.Controls.Orientation.Vertical
@@ -157,7 +187,7 @@ public partial class FloatingPreviewWindow : Window
                 itemPanel.Children.Add(new TextBlock
                 {
                     Text = $"{i + 1}.",
-                    Foreground = isSelected ? ActiveCandTextBrush : CandIndexBrush,
+                    Foreground = isSelected ? ActiveCandTextBrush : (isLight ? LightCandIndexBrush : CandIndexBrush),
                     FontSize = Math.Max(11, candFontSize - 2),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 3, 0)
@@ -165,7 +195,7 @@ public partial class FloatingPreviewWindow : Window
                 itemPanel.Children.Add(new TextBlock
                 {
                     Text = snap.Candidates[i].Text,
-                    Foreground = isSelected ? ActiveCandTextBrush : InactiveCandTextBrush,
+                    Foreground = isSelected ? ActiveCandTextBrush : (isLight ? LightInactiveCandTextBrush : InactiveCandTextBrush),
                     FontSize = candFontSize,
                     FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
                     VerticalAlignment = VerticalAlignment.Center
@@ -173,7 +203,7 @@ public partial class FloatingPreviewWindow : Window
 
                 var pill = new Border
                 {
-                    Background = isSelected ? ActiveCandBgBrush : InactiveCandBgBrush,
+                    Background = isSelected ? ActiveCandBgBrush : (isLight ? LightInactiveCandBgBrush : InactiveCandBgBrush),
                     CornerRadius = new CornerRadius(5),
                     Padding = new Thickness(7, 3, 7, 3),
                     Margin = verticalLayout ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 6, 3),

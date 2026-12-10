@@ -72,6 +72,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private bool _nextOpenDoubleQuote = true;
     private bool _nextOpenSingleQuote = true;
     private string _chineseDraft = string.Empty;
+    private string _vModeBuffer = string.Empty;
     private string _englishPreview = string.Empty;
     private string _dictionaryHint = string.Empty;
     private string _statusMessage = string.Empty;
@@ -333,7 +334,7 @@ public sealed class InputSessionStateMachine : IDisposable
         TranslationSessionSnapshot? snapshot = null;
         lock (_sync)
         {
-            if (_phase != SessionPhase.Composing || string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            if (_phase != SessionPhase.Composing || (string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && string.IsNullOrEmpty(_vModeBuffer)))
             {
                 return;
             }
@@ -347,7 +348,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 _chineseDraft += selected;
             }
 
-            if (!IsDraftAccumulationActiveLocked() && string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            if (!IsDraftAccumulationActiveLocked() && string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && string.IsNullOrEmpty(_vModeBuffer))
             {
                 if (!string.IsNullOrEmpty(_chineseDraft))
                 {
@@ -421,6 +422,12 @@ public sealed class InputSessionStateMachine : IDisposable
     private IReadOnlyList<CandidateItem> GetEffectiveCandidatesLocked()
     {
         int maxCount = Math.Clamp(_settingsAccessor?.Invoke().CandidatePageSize ?? 5, 5, 9);
+        if (!string.IsNullOrEmpty(_vModeBuffer))
+        {
+            var vCands = ChineseTextHelper.GetVModeCandidates(_vModeBuffer);
+            return vCands.Count <= maxCount ? vCands : vCands.Take(maxCount).ToList();
+        }
+
         var baseCands = _inputEngine.Candidates;
         var dynamicCands = ChineseTextHelper.GetDynamicCandidates(_inputEngine.PinyinBuffer);
         if (dynamicCands.Count == 0)
@@ -442,6 +449,18 @@ public sealed class InputSessionStateMachine : IDisposable
 
     private string? SelectEffectiveCandidateLocked(int index)
     {
+        if (!string.IsNullOrEmpty(_vModeBuffer))
+        {
+            var vAll = GetEffectiveCandidatesLocked();
+            if (index >= 0 && index < vAll.Count)
+            {
+                string text = vAll[index].Text;
+                _vModeBuffer = string.Empty;
+                return text;
+            }
+            return null;
+        }
+
         var baseCands = _inputEngine.Candidates;
         if (index >= 0 && index < baseCands.Count)
         {
@@ -807,12 +826,18 @@ public sealed class InputSessionStateMachine : IDisposable
                 else
                 {
                     // Active session: decide whether to eat the key
+                    bool isVModeKey = (!string.IsNullOrEmpty(_vModeBuffer) ||
+                                       string.Equals(_inputEngine.PinyinBuffer, "v", StringComparison.OrdinalIgnoreCase)) &&
+                                      !req.Ctrl && !req.Alt &&
+                                      MapAsciiSymbolKey(req.VkCode, req.Shift) is { Length: 1 } vm &&
+                                      IsVModeExpressionChar(vm[0]);
                     bool shouldEat =
                         isDirectChineseCommit ||
                         isTriggerTranslate ||
                         isAnyLetter ||
                         isDigitSelect ||
                         isNavigationKey ||
+                        isVModeKey ||
                         symbolText != null ||
                         req.VkCode == VK_SPACE ||
                         req.VkCode == VK_BACK ||
@@ -962,6 +987,98 @@ public sealed class InputSessionStateMachine : IDisposable
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
+        // 3b. Active 'v' mode (inline calculator & Chinese number/RMB uppercase)
+        if (!string.IsNullOrEmpty(_vModeBuffer))
+        {
+            if (req.VkCode == VK_RETURN && !req.Ctrl)
+            {
+                string rawExpr = _vModeBuffer.Length > 1 ? _vModeBuffer[1..] : _vModeBuffer;
+                _vModeBuffer = string.Empty;
+                if (!IsDraftAccumulationActiveLocked())
+                {
+                    return CommitTextAndResetLocked(_chineseDraft + rawExpr, "v-mode raw commit");
+                }
+                _chineseDraft += rawExpr;
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            if (req.VkCode == VK_BACK)
+            {
+                _vModeBuffer = _vModeBuffer.Length > 2 ? _vModeBuffer[..^1] : string.Empty;
+                _selectedCandidateIndex = 0;
+                if (string.IsNullOrEmpty(_vModeBuffer) && string.IsNullOrEmpty(_chineseDraft))
+                {
+                    ResetSessionToIdleLocked();
+                    return new HostReply { EatKey = true, SessionActive = false };
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            if (isNavigationKey)
+            {
+                int vCount = GetEffectiveCandidatesLocked().Count;
+                if (vCount > 0)
+                {
+                    if (req.VkCode is VK_DOWN or VK_RIGHT)
+                        _selectedCandidateIndex = (_selectedCandidateIndex + 1) % vCount;
+                    else if (req.VkCode is VK_UP or VK_LEFT)
+                        _selectedCandidateIndex = (_selectedCandidateIndex - 1 + vCount) % vCount;
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            if (req.VkCode == VK_SPACE)
+            {
+                var vCands = GetEffectiveCandidatesLocked();
+                int idx = vCands.Count > 0 ? Math.Clamp(_selectedCandidateIndex, 0, vCands.Count - 1) : 0;
+                string? selected = SelectEffectiveCandidateLocked(idx);
+                _selectedCandidateIndex = 0;
+                if (!string.IsNullOrEmpty(selected))
+                {
+                    _chineseDraft += selected;
+                }
+                if (!IsDraftAccumulationActiveLocked())
+                {
+                    if (!string.IsNullOrEmpty(_chineseDraft))
+                    {
+                        return CommitTextAndResetLocked(FormatChineseCommitLocked(_chineseDraft), "v-mode candidate commit");
+                    }
+                    ResetSessionToIdleLocked();
+                    return new HostReply { EatKey = true, SessionActive = false };
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            string? vChar = MapAsciiSymbolKey(req.VkCode, req.Shift);
+            if (!string.IsNullOrEmpty(vChar) && IsVModeExpressionChar(vChar[0]))
+            {
+                if (_vModeBuffer.Length < 64)
+                {
+                    _vModeBuffer += vChar[0];
+                    _selectedCandidateIndex = 0;
+                }
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+
+            return new HostReply { EatKey = true, SessionActive = true };
+        }
+
+        // Transition into 'v' mode when PinyinBuffer == "v" and user types a digit 0-9 or '('
+        if (!_isEnToZhInputMode &&
+            string.Equals(_inputEngine.PinyinBuffer, "v", StringComparison.OrdinalIgnoreCase))
+        {
+            string? triggerChar = MapAsciiSymbolKey(req.VkCode, req.Shift);
+            if (!string.IsNullOrEmpty(triggerChar) && (char.IsAsciiDigit(triggerChar[0]) || triggerChar[0] == '('))
+            {
+                _vModeBuffer = "v" + triggerChar[0];
+                _inputEngine.Clear();
+                _selectedCandidateIndex = 0;
+                _phase = SessionPhase.Composing;
+                _statusMessage = "v 模式（计算器 / 中文大写数字）· 方向键切换 · 空格上屏 · Enter 上屏原式";
+                return new HostReply { EatKey = true, SessionActive = true };
+            }
+        }
+
         // 4. Enter key in Composing mode
         if (req.VkCode == VK_RETURN && !req.Ctrl)
         {
@@ -1007,7 +1124,7 @@ public sealed class InputSessionStateMachine : IDisposable
         {
             if (_phase == SessionPhase.Composing && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
-                int count = _inputEngine.Candidates.Count;
+                int count = GetEffectiveCandidatesLocked().Count;
                 if (req.VkCode == VK_NEXT)
                 {
                     _inputEngine.PageNext();
@@ -1437,6 +1554,9 @@ public sealed class InputSessionStateMachine : IDisposable
         };
     }
 
+    private static bool IsVModeExpressionChar(char c) =>
+        (c >= '0' && c <= '9') || c is '+' or '-' or '*' or '/' or '(' or ')' or '.' or '^' or '%';
+
     private static bool LooksLikePureEnglish(string text)
     {
         bool hasAsciiLetter = false;
@@ -1650,6 +1770,7 @@ public sealed class InputSessionStateMachine : IDisposable
     {
         CancelActiveCtsLocked();
         _inputEngine.Clear();
+        _vModeBuffer = string.Empty;
         _isTranslationDraftMode = false;
         _selectedCandidateIndex = 0;
         _chineseDraft = string.Empty;
@@ -1668,7 +1789,7 @@ public sealed class InputSessionStateMachine : IDisposable
         int selIdx = cands.Count > 0 ? Math.Clamp(_selectedCandidateIndex, 0, cands.Count - 1) : 0;
         return new TranslationSessionSnapshot(
             Phase: _phase,
-            PinyinBuffer: _inputEngine.PinyinBuffer,
+            PinyinBuffer: !string.IsNullOrEmpty(_vModeBuffer) ? _vModeBuffer : _inputEngine.PinyinBuffer,
             Candidates: cands,
             ChineseDraft: _chineseDraft,
             EnglishPreview: _englishPreview,

@@ -1,23 +1,36 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
+using TransIme.Core.Config;
+using TransIme.Core.History;
 using TransIme.Core.Selection;
 using TransIme.Core.StateMachine;
 using TransIme.Host.Native;
 using Clipboard = System.Windows.Clipboard;
+using Color = System.Windows.Media.Color;
 
 namespace TransIme.Host.Views;
 
 public partial class SelectionPopupWindow : Window
 {
+    private static readonly object TtsSync = new();
+    private static dynamic? _sharedSapiVoice;
+
     private readonly DispatcherTimer _outsideClickTimer;
     private readonly Func<bool>? _enableReplaceAccessor;
     private readonly Func<bool>? _autoSpeakAccessor;
+    private readonly TranslationHistoryStore? _historyStore;
+    private readonly Func<AppSettings>? _settingsAccessor;
     private bool _nonActivatingApplied;
+    private string _latestSource = string.Empty;
     private string _latestTranslation = string.Empty;
     private string _latestReplaceText = string.Empty;
     private string _latestSpeakText = string.Empty;
+    private string _latestDirection = "EN→ZH";
+    private string _latestEngine = string.Empty;
+    private bool _latestIsWord;
     private int _lastAnchorX;
     private int _lastAnchorY;
     private DateTime _shownUtc;
@@ -25,11 +38,17 @@ public partial class SelectionPopupWindow : Window
 
     public event Action<bool, bool>? PopupVisibilityChanged;
 
-    public SelectionPopupWindow(Func<bool>? enableReplaceAccessor = null, Func<bool>? autoSpeakAccessor = null)
+    public SelectionPopupWindow(
+        Func<bool>? enableReplaceAccessor = null,
+        Func<bool>? autoSpeakAccessor = null,
+        TranslationHistoryStore? historyStore = null,
+        Func<AppSettings>? settingsAccessor = null)
     {
         InitializeComponent();
         _enableReplaceAccessor = enableReplaceAccessor;
         _autoSpeakAccessor = autoSpeakAccessor;
+        _historyStore = historyStore;
+        _settingsAccessor = settingsAccessor;
         _outsideClickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _outsideClickTimer.Tick += CheckOutsideClick;
 
@@ -106,12 +125,15 @@ public partial class SelectionPopupWindow : Window
 
     public void ShowLoading(string sourceEnglish, CaptureMethod method, int anchorX, int anchorY)
     {
+        ApplyCurrentTheme();
+        _latestSource = sourceEnglish;
         _latestTranslation = string.Empty;
         _latestReplaceText = string.Empty;
         _latestSpeakText = string.Empty;
         SourceText.Text = sourceEnglish.Length > 120 ? sourceEnglish[..120] + "…" : sourceEnglish;
         EngineBadge.Text = "翻译中…";
         PhoneticText.Visibility = Visibility.Collapsed;
+        StarButton.Visibility = Visibility.Collapsed;
         SpeakButton.Visibility = Visibility.Collapsed;
         ResultText.Text = "正在查询译文…";
         MetaText.Text = method == CaptureMethod.UiAutomation ? "取文：UI Automation" : "取文：安全剪贴板回退";
@@ -123,7 +145,12 @@ public partial class SelectionPopupWindow : Window
 
     public void ShowResult(SelectionTranslationResult result, CaptureMethod method, int anchorX, int anchorY)
     {
+        ApplyCurrentTheme();
+        _latestSource = result.SourceEnglish;
         _latestTranslation = result.Success ? result.ChineseResult : string.Empty;
+        _latestDirection = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn ? "ZH→EN" : "EN→ZH";
+        _latestEngine = result.Engine == SelectionSourceEngine.LocalEcdict ? "ECDICT" : "Selection";
+        _latestIsWord = result.Engine == SelectionSourceEngine.LocalEcdict;
         _latestReplaceText = result.Success
             ? (result.Engine == SelectionSourceEngine.LocalEcdict
                 ? InputSessionStateMachine.ExtractConciseChineseFromEcdict(result.ChineseResult)
@@ -132,6 +159,18 @@ public partial class SelectionPopupWindow : Window
         SourceText.Text = result.SourceEnglish.Length > 120
             ? result.SourceEnglish[..120] + "…"
             : result.SourceEnglish;
+
+        if (result.Success && _historyStore != null)
+        {
+            bool starred = _historyStore.IsStarred(_latestSource);
+            StarButton.Content = starred ? "★" : "☆";
+            StarButton.ToolTip = starred ? "已收藏到生词本（点击取消）" : "收藏到生词本";
+            StarButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            StarButton.Visibility = Visibility.Collapsed;
+        }
 
         EngineBadge.Text = result.Engine switch
         {
@@ -185,12 +224,15 @@ public partial class SelectionPopupWindow : Window
 
     public void ShowCaptureError(string message, int anchorX, int anchorY)
     {
+        ApplyCurrentTheme();
+        _latestSource = string.Empty;
         _latestTranslation = string.Empty;
         _latestReplaceText = string.Empty;
         _latestSpeakText = string.Empty;
         SourceText.Text = "划词取文提示";
         EngineBadge.Text = "未取到文本";
         PhoneticText.Visibility = Visibility.Collapsed;
+        StarButton.Visibility = Visibility.Collapsed;
         SpeakButton.Visibility = Visibility.Collapsed;
         ResultText.Text = message;
         MetaText.Text = "点击「关闭」可退出浮窗";
@@ -216,6 +258,41 @@ public partial class SelectionPopupWindow : Window
         _outsideClickTimer.Start();
     }
 
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_historyStore == null || string.IsNullOrWhiteSpace(_latestSource) || string.IsNullOrWhiteSpace(_latestTranslation))
+        {
+            return;
+        }
+
+        bool nowStarred = _historyStore.ToggleStar(_latestSource, _latestTranslation, _latestDirection, _latestEngine, _latestIsWord);
+        StarButton.Content = nowStarred ? "★" : "☆";
+        StarButton.ToolTip = nowStarred ? "已收藏到生词本（点击取消）" : "收藏到生词本";
+    }
+
+    private void ApplyCurrentTheme()
+    {
+        bool isLight = Win32WindowHelper.ShouldUseLightTheme(_settingsAccessor?.Invoke().FloatingThemeMode);
+        if (isLight)
+        {
+            RootBorder.Background = new SolidColorBrush(Color.FromArgb(0xF6, 0xFA, 0xFC, 0xFF));
+            ResultBorder.Background = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
+            ResultBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));
+            SourceText.Foreground = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+            PhoneticText.Foreground = new SolidColorBrush(Color.FromRgb(0x02, 0x84, 0xC7));
+        }
+        else
+        {
+            RootBorder.Background = new SolidColorBrush(Color.FromArgb(0xF5, 0x0B, 0x11, 0x20));
+            ResultBorder.Background = new SolidColorBrush(Color.FromRgb(0x11, 0x1A, 0x2E));
+            ResultBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x2E, 0x4A));
+            SourceText.Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xF2, 0xFE));
+            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
+            PhoneticText.Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0xD3, 0xFC));
+        }
+    }
+
     private void SpeakButton_Click(object sender, RoutedEventArgs e)
     {
         SpeakText(_latestSpeakText);
@@ -228,17 +305,26 @@ public partial class SelectionPopupWindow : Window
 
         _ = Task.Run(() =>
         {
-            try
+            lock (TtsSync)
             {
-                Type? sapiType = Type.GetTypeFromProgID("SAPI.SpVoice");
-                if (sapiType != null)
+                try
                 {
-                    dynamic? voice = Activator.CreateInstance(sapiType);
+                    if (_sharedSapiVoice == null)
+                    {
+                        Type? sapiType = Type.GetTypeFromProgID("SAPI.SpVoice");
+                        if (sapiType != null)
+                        {
+                            _sharedSapiVoice = Activator.CreateInstance(sapiType);
+                        }
+                    }
                     // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) = 3
-                    voice?.Speak(toSpeak, 3);
+                    _sharedSapiVoice?.Speak(toSpeak, 3);
+                }
+                catch
+                {
+                    _sharedSapiVoice = null;
                 }
             }
-            catch { }
         });
     }
 
