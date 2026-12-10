@@ -1,6 +1,8 @@
 # TransIME — Windows 中文整句译英输入法与英汉划词工具
 
 > **版本：`v0.3.1` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
+>
+> **中文 | [English](README_EN.md)**
 
 <p align="center">
   <img src="assets/transime-demo.gif" alt="TransIME Demo — 中文整句译英 & 全局英汉划词演示" width="880" />
