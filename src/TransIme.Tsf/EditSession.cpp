@@ -2,6 +2,19 @@
 #include "TextService.h"
 #include <oleauto.h>
 
+// MUST be at global (external-linkage) scope! Placing an external COM interface inside an
+// anonymous namespace allows GCC -O2 devirtualization to assume no concrete implementation
+// exists and replace virtual calls with a trap (crashing Chromium/Electron apps on first key!).
+MIDL_INTERFACE("fde1eaee-6924-4cdf-91e7-da38cff5559d")
+ITfInputScopeExternal : public IUnknown {
+public:
+    virtual HRESULT STDMETHODCALLTYPE GetInputScopes(int** pprgInputScopes, UINT* pcCount) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetPhrase(BSTR** ppbstrPhrases, UINT* pcCount) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetRegularExpression(BSTR* pbstrRegExp) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetSRGS(BSTR* pbstrSRGS) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetXML(BSTR* pbstrXML) = 0;
+};
+
 namespace {
 
 // Standard Windows SDK <inputscope.h> definitions for modern browser / WPF / WinUI / Electron password fields
@@ -20,16 +33,6 @@ constexpr int kIsPrivate = 62;
 constexpr int kIsNumericPin = 64;
 constexpr int kIsAlphanumericPin = 65;
 
-MIDL_INTERFACE("fde1eaee-6924-4cdf-91e7-da38cff5559d")
-ITfInputScopeMinimal : public IUnknown {
-public:
-    virtual HRESULT STDMETHODCALLTYPE GetInputScopes(int** pprgInputScopes, UINT* pcCount) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetPhrase(BSTR** ppbstrPhrases, UINT* pcCount) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetRegularExpression(BSTR* pbstrRegExp) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetSRGS(BSTR* pbstrSRGS) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetXML(BSTR* pbstrXML) = 0;
-};
-
 bool IsRangePasswordOrPinScope(ITfContext* pContext, TfEditCookie ec, ITfRange* pRange) {
     if (!pContext || !pRange) return false;
 
@@ -47,7 +50,7 @@ bool IsRangePasswordOrPinScope(ITfContext* pContext, TfEditCookie ec, ITfRange* 
     VARIANT var;
     VariantInit(&var);
     if (SUCCEEDED(pProp->GetValue(ec, pRange, &var)) && var.vt == VT_UNKNOWN && var.punkVal) {
-        ITfInputScopeMinimal* pScope = nullptr;
+        ITfInputScopeExternal* pScope = nullptr;
         if (SUCCEEDED(var.punkVal->QueryInterface(kIidITfInputScope, reinterpret_cast<void**>(&pScope))) && pScope) {
             int* pScopes = nullptr;
             UINT count = 0;
