@@ -51,6 +51,7 @@ internal static class Program
             ("24. EnToZhInputMode_AutoDetect_AndSingleWordEcdictToggle", TestEnToZhInputAndEcdictToggleAsync),
             ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync),
             ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync),
+            ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync),
         };
 
         int passed = 0;
@@ -1034,5 +1035,56 @@ internal static class Program
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestTranslationLruCacheAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeCacheTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new DpapiSecretStore(tempDir);
+            store.SaveApiKey("sk-cache-test", DpapiSecretStore.ChannelOpenAi);
+            var settings = new AppSettings
+            {
+                Backend = TranslationBackendKind.OpenAiCompatible,
+                ApiBaseUrl = "https://mock.local/v1",
+                ModelName = "test-model",
+                TimeoutSeconds = 5,
+                MaxRetries = 0
+            };
+
+            int httpCalls = 0;
+            var handler = new StubHttpHandler((_, _) =>
+            {
+                int n = Interlocked.Increment(ref httpCalls);
+                string json = "{\"choices\":[{\"message\":{\"content\":\"Result #" + n + "\"}}]}";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var http = new HttpClient(handler);
+            using var openAi = new OpenAiCompatibleTranslationProvider(() => settings, store, http);
+            using var azure = new AzureTranslatorProvider(() => settings, store, http);
+            using var nmt = new LocalNmtTranslationProvider(tempDir);
+            var mock = new MockTranslationProvider();
+            var switchable = new SwitchableTranslationProvider(() => settings, mock, openAi, azure, nmt);
+
+            var r1 = await switchable.TranslateAsync(new TranslationRequest(1, "你好", 1), CancellationToken.None);
+            Require(r1.Success && r1.TranslatedText == "Result #1" && httpCalls == 1, "First call should hit provider");
+
+            // Second identical call must hit LRU cache (0 additional HTTP calls)
+            var r2 = await switchable.TranslateAsync(new TranslationRequest(2, "你好", 1), CancellationToken.None);
+            Require(r2.Success && r2.TranslatedText == "Result #1" && httpCalls == 1, $"Expected cache hit, httpCalls={httpCalls}");
+
+            // BypassCache = true (retranslate) must force a fresh call
+            var r3 = await switchable.TranslateAsync(new TranslationRequest(3, "你好", 1, BypassCache: true), CancellationToken.None);
+            Require(r3.Success && r3.TranslatedText == "Result #2" && httpCalls == 2, $"Expected BypassCache to re-fetch, httpCalls={httpCalls}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

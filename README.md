@@ -1,6 +1,6 @@
 # TransIME — Windows 中文整句译英输入法与英汉划词工具
 
-> **版本：`v0.5.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
+> **版本：`v0.5.1` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
 >
 > **中文 | [English](README_EN.md)**
 
@@ -21,8 +21,8 @@ TransIME 采用 **双进程安全隔离架构**，将注入目标应用的 Windo
 3. **`src/TransIme.Core` (.NET 8 核心类库，零第三方 NuGet 依赖)**
    - **异步翻译状态机 (`InputSessionStateMachine`)**：严格保障中文草稿不提前泄漏、单次上屏幂等锁、乱序丢弃、取消保留草稿、跨窗口防误写与 Unicode 字素簇安全退格。
    - **输入引擎**：集成 `librime 1.18.0` + 雾凇拼音简体词库，支持 **简体全拼** / **小鹤双拼** 即时热切换与自定义词库导入重部署。
-   - **多通道翻译**：默认内置 **CTranslate2 int8 离线 NMT**（免联网免 API Key，热推理 ~60 ms/句），同时原生适配 **Azure Translator v3**、**OpenAI 兼容接口** 与本机 **Ollama** 一键自动探测。
-   - **安全与词典**：内置 **ECDICT 核心词库（57,841 词条，支持词形还原）**；双通道 API Key 通过 Windows `crypt32.dll` **DPAPI** 当前用户加密存储；命名管道严格限定当前用户 SID ACL。
+   - **多通道翻译与性能**：默认内置 **CTranslate2 int8 离线双向 NMT**（免联网免 API Key，支持后台静默双向预热，热推理 ~60 ms/句），同时原生适配 **Azure Translator v3**、**OpenAI 兼容大模型**（DeepSeek / 通义千问 / 硅基流动 / OpenAI / Gemini 一键预设、风格语气、`<think>` 标签自动清洗）与本机 **Ollama**，内置 256 条内存 LRU 翻译缓存。
+   - **安全、词典与生词本**：内置 **ECDICT 核心词库（57,841 词条，支持词形还原与离线发音）**、专有名词术语表（Glossary）、盘古之白中英自动空格、按应用自动记忆中/英模式、本地翻译历史与生词本（支持实时搜索、筛选与 CSV 导出）；API Key 通过 Windows **DPAPI** 加密存储。
 4. **`src/TransIme.Host` (.NET 8 WPF 控制台与无焦点浮窗)**
    - Windows 11 Fluent 暗色控制台、单实例互斥唤醒、系统托盘常驻、开机静默自启（`--minimized`）与日志 2 MB 自动轮转。
    - `PerMonitorV2` 跨屏异构 DPI 物理像素精准定位 + `WS_EX_NOACTIVATE` 无焦点预览/划词浮窗（自动避让任务栏，剪贴板回退支持文本/HTML/图片/文件列表无损恢复）。
@@ -58,10 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.5.0-win-x64.zip）
+# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.5.1-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.5.0-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.5.1-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

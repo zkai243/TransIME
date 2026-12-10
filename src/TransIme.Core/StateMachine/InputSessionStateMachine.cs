@@ -1441,6 +1441,7 @@ public sealed class InputSessionStateMachine : IDisposable
             }
         }
 
+        bool isRetranslate = _phase is SessionPhase.PreviewReady or SessionPhase.Error or SessionPhase.ContextInvalidated;
         _phase = SessionPhase.Translating;
         _statusMessage = _activeDirection == TranslationDirection.EnToZh
             ? $"正在英译中 (#{reqId})… 可按 Esc 取消"
@@ -1448,7 +1449,7 @@ public sealed class InputSessionStateMachine : IDisposable
 
         var cts = new CancellationTokenSource();
         _activeCts = cts;
-        var request = new TranslationRequest(reqId, sourceText, _boundContextVersion, _activeDirection);
+        var request = new TranslationRequest(reqId, sourceText, _boundContextVersion, _activeDirection, BypassCache: isRetranslate);
 
         LogLocked($"Start translate ({_activeDirection}) req#{reqId} ctx=v{_boundContextVersion} hwnd=0x{boundHwndSnapshot:X} draftLen={sourceText.Length}");
 

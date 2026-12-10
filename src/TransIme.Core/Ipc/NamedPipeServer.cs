@@ -22,6 +22,7 @@ public sealed class NamedPipeServer : IDisposable
     private readonly Func<TsfRequest, HostReply> _handler;
     private readonly CancellationTokenSource _cts = new();
     private readonly string _pipeName;
+    private readonly PipeSecurity _pipeSecurity;
     private Task? _acceptLoopTask;
 
     public string PipeName => _pipeName;
@@ -30,8 +31,18 @@ public sealed class NamedPipeServer : IDisposable
     public NamedPipeServer(Func<TsfRequest, HostReply> handler, string? customPipeName = null)
     {
         _handler = handler;
-        var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
+        var currentUser = WindowsIdentity.GetCurrent().User;
+        var sid = currentUser?.Value ?? "default";
         _pipeName = string.IsNullOrWhiteSpace(customPipeName) ? $"TransImePipe_{sid}" : customPipeName;
+
+        _pipeSecurity = new PipeSecurity();
+        if (currentUser != null)
+        {
+            _pipeSecurity.AddAccessRule(new PipeAccessRule(
+                currentUser,
+                PipeAccessRights.FullControl,
+                AccessControlType.Allow));
+        }
     }
 
     public void Start()
@@ -47,16 +58,6 @@ public sealed class NamedPipeServer : IDisposable
             NamedPipeServerStream? server = null;
             try
             {
-                var security = new PipeSecurity();
-                var currentUser = WindowsIdentity.GetCurrent().User;
-                if (currentUser != null)
-                {
-                    security.AddAccessRule(new PipeAccessRule(
-                        currentUser,
-                        PipeAccessRights.FullControl,
-                        AccessControlType.Allow));
-                }
-
                 server = NamedPipeServerStreamAcl.Create(
                     _pipeName,
                     PipeDirection.InOut,
@@ -65,7 +66,7 @@ public sealed class NamedPipeServer : IDisposable
                     PipeOptions.Asynchronous,
                     inBufferSize: 8192,
                     outBufferSize: 8192,
-                    pipeSecurity: security);
+                    pipeSecurity: _pipeSecurity);
 
                 await server.WaitForConnectionAsync(ct);
 

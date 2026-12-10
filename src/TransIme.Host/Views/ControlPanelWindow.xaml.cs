@@ -419,15 +419,48 @@ public partial class ControlPanelWindow : Window
         CloudTestResultText.Text = $"已应用 {btn.Content} 预设（{parts[1]}），填写 API Key 后点击「保存配置」或「测试连接」即可。";
     }
 
+    private void HistoryFilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        RefreshHistoryList();
+    }
+
+    private void HistorySearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_initializing) return;
+        RefreshHistoryList();
+    }
+
     private void RefreshHistoryList()
     {
         HistoryListPanel.Children.Clear();
-        var items = _historyStore.GetAll();
+        IEnumerable<HistoryEntry> query = _historyStore.GetAll();
+
+        if (HistoryFilterWordRadio?.IsChecked == true)
+        {
+            query = query.Where(e => e.IsWord);
+        }
+        else if (HistoryFilterSentenceRadio?.IsChecked == true)
+        {
+            query = query.Where(e => !e.IsWord);
+        }
+
+        string keyword = HistorySearchBox?.Text?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            query = query.Where(e =>
+                e.Source.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                e.Translation.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var items = query.ToList();
         if (items.Count == 0)
         {
             HistoryListPanel.Children.Add(new TextBlock
             {
-                Text = "暂无翻译或查词记录。使用 Tab 翻译或 Ctrl+Shift+D 划词后，记录会自动显示在这里。",
+                Text = string.IsNullOrEmpty(keyword)
+                    ? "暂无翻译或查词记录。使用 Tab 翻译或 Ctrl+Shift+D 划词后，记录会自动显示在这里。"
+                    : $"未找到包含「{keyword}」的历史记录。",
                 Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B)),
                 Margin = new Thickness(12, 16, 12, 16),
                 FontSize = 12.5

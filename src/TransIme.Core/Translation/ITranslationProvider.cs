@@ -10,7 +10,8 @@ public sealed record TranslationRequest(
     long RequestId,
     string SourceText,
     long ContextVersion,
-    TranslationDirection Direction = TranslationDirection.ZhToEn)
+    TranslationDirection Direction = TranslationDirection.ZhToEn,
+    bool BypassCache = false)
 {
     public string SourceChinese => SourceText;
 }

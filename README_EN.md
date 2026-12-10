@@ -1,6 +1,6 @@
 # TransIME — Windows Bidirectional Chinese–English Translation IME & Selection Lookup
 
-> **Version: `v0.5.0` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
+> **Version: `v0.5.1` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
 >
 > **[中文](README.md) | English**
 
@@ -21,8 +21,8 @@ TransIME uses a **dual-process isolated architecture** that decouples the lightw
 3. **`src/TransIme.Core` (.NET 8 Class Library, Zero Third-Party NuGet Dependencies)**
    - **Asynchronous Translation State Machine (`InputSessionStateMachine`)**: Familiar Mainland China Pinyin typing by default (direct Chinese commit on `Space` / `1–5`), plus on-demand bidirectional `ZH → EN` and `EN → ZH` translation with single-commit idempotency, out-of-order response discarding, draft preservation on cancel/error, cross-window commit guards, and Unicode grapheme-safe Backspace.
    - **Chinese Input Engine**: Powered by `librime 1.18.0` + Rime-Ice Simplified Chinese dictionaries, supporting live hot-switching between **Simplified Full Pinyin** and **Xiaohe Double Pinyin (小鹤双拼)** plus custom dictionary import & redeploy.
-   - **Multi-Backend Translation**: Ships with **offline CTranslate2 int8 bidirectional NMT** out of the box (no internet or API key required, ~60 ms/sentence warm inference), plus native support for **Azure Translator v3**, **OpenAI-compatible APIs** (DeepSeek / Qwen / OpenAI / Gemini), and one-click local **Ollama** auto-detection.
-   - **Security & Local Dictionary**: Built-in **ECDICT core dictionary (57,841 entries with inflection lookup)**; per-channel API keys encrypted with Windows **DPAPI** (`crypt32.dll`, current-user scope); Named Pipe ACL restricted strictly to the current user SID.
+   - **Multi-Backend Translation & Caching**: Ships with **offline CTranslate2 int8 bidirectional NMT** (background dual-direction silent warmup, ~60 ms/sentence), **Azure Translator v3**, **OpenAI-compatible LLMs** (one-click DeepSeek / Qwen / SiliconFlow / OpenAI / Gemini presets, tone styles, automatic `<think>` tag stripping), local **Ollama** auto-detection, and a 256-entry in-memory LRU translation cache.
+   - **Security, Dictionary & Vocabulary Book**: Built-in **ECDICT core dictionary (57,841 entries + offline TTS pronunciation)**, proper-noun **Glossary**, optional **Pangu spacing**, **Per-App Chinese/English mode memory**, and a local searchable **History & Vocabulary Book** with CSV export; API keys encrypted with Windows **DPAPI**.
 4. **`src/TransIme.Host` (.NET 8 WPF Control Panel & Non-Activating Floating UI)**
    - Windows 11 Fluent dark Control Panel, single-instance activation, System Tray quick-mode switcher, silent startup (`--minimized`), and 2 MB automatic log rotation.
    - `PerMonitorV2` multi-monitor heterogeneous-DPI positioning + `WS_EX_NOACTIVATE` floating candidate/preview/selection popups with clickable candidates, paging controls, one-click in-place selection replacement, and lossless multi-format clipboard snapshot/restore.
@@ -58,10 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. Package slimmed portable release & ZIP (release/TransIME-v0.5.0-win-x64.zip)
+# 3. Package slimmed portable release & ZIP (release/TransIME-v0.5.1-win-x64.zip)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.5.0-win-x64.exe)
+# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.5.1-win-x64.exe)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

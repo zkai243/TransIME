@@ -309,6 +309,9 @@ public partial class App : System.Windows.Application
     private string _lastTrayModeKey = string.Empty;
     private Icon? _dynamicTrayIcon;
 
+    private static readonly object HwndCacheLock = new();
+    private static readonly Dictionary<ulong, (uint Pid, string Name)> HwndProcessCache = new();
+
     private static string? ResolveProcessName(ulong hwndValue)
     {
         if (hwndValue == 0) return null;
@@ -316,8 +319,27 @@ public partial class App : System.Windows.Application
         {
             GetWindowThreadProcessId(new IntPtr((long)hwndValue), out uint pid);
             if (pid == 0) return null;
+
+            lock (HwndCacheLock)
+            {
+                if (HwndProcessCache.TryGetValue(hwndValue, out var cached) && cached.Pid == pid)
+                {
+                    return cached.Name;
+                }
+            }
+
             using var proc = Process.GetProcessById((int)pid);
-            return proc.ProcessName;
+            string name = proc.ProcessName;
+
+            lock (HwndCacheLock)
+            {
+                if (HwndProcessCache.Count >= 64)
+                {
+                    HwndProcessCache.Clear();
+                }
+                HwndProcessCache[hwndValue] = (pid, name);
+            }
+            return name;
         }
         catch
         {

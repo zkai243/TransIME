@@ -529,7 +529,7 @@
                                             <Ellipse Width="8" Height="8" Fill="#00E5FF" VerticalAlignment="Center"/>
                                             <TextBlock Text="神经引擎待命中" FontSize="11.5" Foreground="#38E8FF" Margin="8,0,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Text="v0.5.0 · 开源版" FontSize="11" Foreground="#64748B" Margin="0,6,0,0"/>
+                                        <TextBlock Text="v0.5.1 · 开源版" FontSize="11" Foreground="#64748B" Margin="0,6,0,0"/>
                                     </StackPanel>
                                     <StackPanel IsItemsHost="True"/>
                                 </DockPanel>
@@ -1112,13 +1112,26 @@
                 </DockPanel>
 
                 <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
-                    <CheckBox x:Name="EnableHistoryCheckBox" Style="{StaticResource ToggleSwitch}"
-                              Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
-                        <StackPanel>
-                            <TextBlock Text="启用本地翻译历史记录" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="关闭后不再记录新的翻译与查词历史（数据仅存本机，不上传云端）" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
-                        </StackPanel>
-                    </CheckBox>
+                    <StackPanel>
+                        <CheckBox x:Name="EnableHistoryCheckBox" Style="{StaticResource ToggleSwitch}"
+                                  Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                            <StackPanel>
+                                <TextBlock Text="启用本地翻译历史记录" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="关闭后不再记录新的翻译与查词历史（数据仅存本机，不上传云端）" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <DockPanel Margin="0,12,0,0">
+                            <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="HistoryFilterAllRadio" GroupName="HistoryFilter" Content="全部" IsChecked="True" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
+                                    <RadioButton x:Name="HistoryFilterWordRadio" GroupName="HistoryFilter" Content="仅单词" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
+                                    <RadioButton x:Name="HistoryFilterSentenceRadio" GroupName="HistoryFilter" Content="仅句子" Style="{StaticResource Pill}" Checked="HistoryFilterChanged"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBox x:Name="HistorySearchBox" ToolTip="输入关键词实时筛选原文或译文"
+                                     TextChanged="HistorySearchBox_TextChanged"/>
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
 
                 <Border Grid.Row="2" Background="#0A101E" BorderBrush="#1B2A47" BorderThickness="1" CornerRadius="12" Padding="10">

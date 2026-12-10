@@ -4,10 +4,16 @@ namespace TransIme.Core.Translation;
 
 /// <summary>
 /// Dynamically routes translation requests to Local Offline NMT, Azure Translator v3,
-/// OpenAI-Compatible API, or Phase 1 Mock based on live AppSettings.
+/// OpenAI-Compatible API, or Phase 1 Mock based on live AppSettings, with a bounded
+/// in-memory LRU cache (256 entries) for instant 0 ms repeated lookups.
 /// </summary>
 public sealed class SwitchableTranslationProvider : ITranslationProvider
 {
+    private const int MaxCacheEntries = 256;
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<string, LinkedListNode<(string Key, string Value)>> _cacheMap = new(StringComparer.Ordinal);
+    private readonly LinkedList<(string Key, string Value)> _cacheLru = new();
+
     private readonly Func<AppSettings> _settingsAccessor;
     private readonly MockTranslationProvider _mockProvider;
     private readonly OpenAiCompatibleTranslationProvider _openAiProvider;
@@ -39,6 +45,12 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
     public async Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
     {
         var settings = _settingsAccessor();
+        string cacheKey = $"{settings.Backend}|{request.Direction}|{settings.Tone}|{settings.ModelName}|{settings.GlossaryText}|{request.SourceText}";
+
+        if (!request.BypassCache && settings.Backend != TranslationBackendKind.Mock && TryGetCached(cacheKey, out string cachedText))
+        {
+            return new TranslationResult(request.RequestId, true, cachedText);
+        }
 
         // For OpenAI-compatible LLMs, glossary is injected directly into the system prompt.
         // For NMT / Azure / Mock, protect glossary terms with safe placeholder tokens and restore after translation.
@@ -64,6 +76,52 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
             res = res with { TranslatedText = GlossaryHelper.RestoreTerms(res.TranslatedText, tokenMap) };
         }
 
+        if (res.Success && !string.IsNullOrWhiteSpace(res.TranslatedText) && settings.Backend != TranslationBackendKind.Mock)
+        {
+            PutCache(cacheKey, res.TranslatedText);
+        }
+
         return res;
+    }
+
+    private bool TryGetCached(string key, out string value)
+    {
+        lock (_cacheLock)
+        {
+            if (_cacheMap.TryGetValue(key, out var node))
+            {
+                _cacheLru.Remove(node);
+                _cacheLru.AddFirst(node);
+                value = node.Value.Value;
+                return true;
+            }
+        }
+        value = string.Empty;
+        return false;
+    }
+
+    private void PutCache(string key, string value)
+    {
+        lock (_cacheLock)
+        {
+            if (_cacheMap.TryGetValue(key, out var existing))
+            {
+                _cacheLru.Remove(existing);
+                existing.Value = (key, value);
+                _cacheLru.AddFirst(existing);
+                return;
+            }
+
+            var node = new LinkedListNode<(string Key, string Value)>((key, value));
+            _cacheLru.AddFirst(node);
+            _cacheMap[key] = node;
+
+            if (_cacheLru.Count > MaxCacheEntries && _cacheLru.Last != null)
+            {
+                var oldest = _cacheLru.Last;
+                _cacheLru.RemoveLast();
+                _cacheMap.Remove(oldest.Value.Key);
+            }
+        }
     }
 }
