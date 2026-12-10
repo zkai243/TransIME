@@ -470,6 +470,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     bool isCtrlPeriodToggle = !m_asciiMode && ctrl && !shift && !alt && (vk == VK_OEM_PERIOD);
     bool isDraftModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'E');
     bool isEnToZhModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'Q');
+    bool isTraditionalToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'F');
     bool isEnToZhStartKey = m_enToZhMode && !ctrl && !alt &&
         ((vk >= 'A' && vk <= 'Z') || (!shift && vk >= '0' && vk <= '9'));
     bool isPlainLetter = !ctrl && !alt && !shift && !capsLock && (vk >= 'A' && vk <= 'Z');
@@ -499,7 +500,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
             m_lastKeyWasDigit = false;
             return S_OK;
         }
-        if (!isPlainLetter && !isEnToZhStartKey && !isIdleChinesePunct && !isCtrlSpaceToggle && !isCtrlPeriodToggle && !isDraftModeToggle && !isEnToZhModeToggle) {
+        if (!isPlainLetter && !isEnToZhStartKey && !isIdleChinesePunct && !isCtrlSpaceToggle && !isCtrlPeriodToggle && !isDraftModeToggle && !isEnToZhModeToggle && !isTraditionalToggle) {
             m_lastKeyWasDigit = isIdleDigit;
             return S_OK;
         }

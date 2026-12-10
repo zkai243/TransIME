@@ -132,7 +132,7 @@ public partial class App : System.Windows.Application
         _hotkeyManager.EscapePressed += () => _selectionPopup.DismissPopup();
         _hotkeyManager.EnterPressed += () => _selectionPopup.TriggerReplaceFromKeyboard();
 
-        _floatingWindow = new FloatingPreviewWindow(_stateMachine);
+        _floatingWindow = new FloatingPreviewWindow(_stateMachine, () => _settings);
         _controlPanel = new ControlPanelWindow(
             _mockTranslator,
             _openAiTranslator,

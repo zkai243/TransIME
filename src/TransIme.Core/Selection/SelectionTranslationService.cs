@@ -33,13 +33,21 @@ public sealed class SelectionTranslationService
         _translator = translator;
     }
 
-    private static bool ContainsCjk(string text)
+    /// <summary>
+    /// Dominant-language detection: returns true only when Chinese characters dominate the text
+    /// (weighted 3x per CJK character vs. ASCII letters), so English sentences containing a few
+    /// Chinese words like "No Fuzzy Pinyin (模糊音) Settings" still route to EN -> ZH properly!
+    /// </summary>
+    public static bool IsPrimarilyChinese(string text)
     {
+        int cjk = 0;
+        int latin = 0;
         foreach (char c in text)
         {
-            if (c >= 0x4E00 && c <= 0x9FFF) return true;
+            if (c >= 0x4E00 && c <= 0x9FFF) cjk++;
+            else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) latin++;
         }
-        return false;
+        return cjk > 0 && (cjk * 3 >= latin);
     }
 
     public async Task<SelectionTranslationResult> TranslateSelectionAsync(
@@ -53,8 +61,8 @@ public sealed class SelectionTranslationService
                 false, "", "", "", "", SelectionSourceEngine.Error, "未检测到有效选中文本");
         }
 
-        // 0. Chinese selection -> automatically translate ZH -> EN!
-        if (ContainsCjk(trimmed))
+        // 0. Primarily Chinese selection -> automatically translate ZH -> EN!
+        if (IsPrimarilyChinese(trimmed))
         {
             long zhReqId = Interlocked.Increment(ref _nextRequestId);
             var zhReq = new TranslationRequest(zhReqId, trimmed, ContextVersion: 0, TranslationDirection.ZhToEn);

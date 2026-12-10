@@ -52,6 +52,7 @@ internal static class Program
             ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync),
             ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync),
             ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync),
+            ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync),
         };
 
         int passed = 0;
@@ -1086,5 +1087,53 @@ internal static class Program
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    private static async Task TestV060FeaturesAsync()
+    {
+        // 1. Mixed English-dominant text with embedded Chinese "(模糊音)" MUST route to EN->ZH (regression for user screenshot!)
+        string mixedEn = "No Fuzzy Pinyin (模糊音) Settings: No UI toggles for common pairs like z/zh, c/ch, s/sh (even though librime supports them).";
+        Require(!SelectionTranslationService.IsPrimarilyChinese(mixedEn), "English text with 3 Chinese chars must NOT be classified as Chinese");
+        Require(SelectionTranslationService.IsPrimarilyChinese("我在Antigravity里打字"), "Chinese text with 1 English word must be classified as Chinese");
+
+        var dict = new EcdictLocalDictionary();
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 15 };
+        var svc = new SelectionTranslationService(dict, mock);
+        var mixedRes = await svc.TranslateSelectionAsync(mixedEn, CancellationToken.None);
+        Require(mixedRes.Success && mixedRes.Engine == SelectionSourceEngine.CloudOrMockEnToZh,
+            $"Expected mixed English sentence to route EN->ZH, got {mixedRes.Engine}");
+
+        // 2. DirectChineseCommitByDefault = false restores original draft-first mode
+        var settings = new AppSettings { DirectChineseCommitByDefault = false };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings);
+        TypePinyin(sm, "nihao");
+        var draftSpace = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(!draftSpace.ShouldCommit && sm.GetSnapshot().ChineseDraft == "你好",
+            "When DirectChineseCommitByDefault=false, Space must accumulate Chinese in draft instead of committing");
+
+        // Switching DirectChineseCommitByDefault back to true commits immediately
+        settings.DirectChineseCommitByDefault = true;
+        sm.HandleRequest(KeyDown(VK_ESCAPE)); // clear draft
+        TypePinyin(sm, "nihao");
+        var directSpace = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(directSpace.ShouldCommit && directSpace.CommitText == "你好",
+            "When DirectChineseCommitByDefault=true, Space must commit Chinese immediately");
+
+        // 3. Traditional Chinese conversion & Ctrl+Shift+F toggle
+        string trad = ChineseTextHelper.ToTraditionalChinese("欢迎使用输入法");
+        Require(trad == "歡迎使用輸入法", $"Expected '歡迎使用輸入法', got '{trad}'");
+
+        var tradToggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'F', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(tradToggle.EatKey && sm.IsTraditionalChinese, "Ctrl+Shift+F must enable Traditional Chinese");
+        TypePinyin(sm, "shurufa");
+        var tradCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(tradCommit.ShouldCommit && tradCommit.CommitText == "輸入法",
+            $"Expected Traditional '輸入法', got '{tradCommit.CommitText}'");
+
+        // 4. Smart dynamic candidates (rq -> date, sj -> time, kaixin -> 😄)
+        var rq = ChineseTextHelper.GetDynamicCandidates("rq", new DateTime(2026, 12, 10, 22, 15, 0));
+        Require(rq.Any(c => c.Text == "2026年12月10日"), "Expected 'rq' to produce formatted Chinese date");
+        var emoji = ChineseTextHelper.GetDynamicCandidates("kaixin");
+        Require(emoji.Any(c => c.Text == "😄"), "Expected 'kaixin' to produce 😄 emoji");
     }
 }

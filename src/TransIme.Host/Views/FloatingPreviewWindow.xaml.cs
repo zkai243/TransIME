@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using TransIme.Core.Config;
 using TransIme.Core.StateMachine;
 using TransIme.Core.Translation;
 using TransIme.Host.Native;
@@ -32,6 +33,7 @@ public partial class FloatingPreviewWindow : Window
     }
 
     private readonly InputSessionStateMachine _stateMachine;
+    private readonly Func<AppSettings>? _settingsAccessor;
     private readonly DispatcherTimer _toastTimer;
     private bool _nonActivatingApplied;
     private bool _showingModeToast;
@@ -39,10 +41,11 @@ public partial class FloatingPreviewWindow : Window
     private int _lastCaretY;
     private int _lastCaretH = 24;
 
-    public FloatingPreviewWindow(InputSessionStateMachine stateMachine)
+    public FloatingPreviewWindow(InputSessionStateMachine stateMachine, Func<AppSettings>? settingsAccessor = null)
     {
         InitializeComponent();
         _stateMachine = stateMachine;
+        _settingsAccessor = settingsAccessor;
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1100) };
         _toastTimer.Tick += (_, _) =>
         {
@@ -134,6 +137,13 @@ public partial class FloatingPreviewWindow : Window
 
         CompactHintText.Visibility = isCompactChineseTyping ? Visibility.Visible : Visibility.Collapsed;
 
+        var settings = _settingsAccessor?.Invoke();
+        bool verticalLayout = settings?.VerticalCandidateLayout ?? false;
+        int candFontSize = Math.Clamp(settings?.CandidateFontSize ?? 14, 12, 20);
+
+        CandidatesPanel.Orientation = verticalLayout
+            ? System.Windows.Controls.Orientation.Vertical
+            : System.Windows.Controls.Orientation.Horizontal;
         CandidatesPanel.Children.Clear();
         if (snap.Candidates.Count > 0)
         {
@@ -148,15 +158,15 @@ public partial class FloatingPreviewWindow : Window
                 {
                     Text = $"{i + 1}.",
                     Foreground = isSelected ? ActiveCandTextBrush : CandIndexBrush,
-                    FontSize = 12,
+                    FontSize = Math.Max(11, candFontSize - 2),
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 2, 0)
+                    Margin = new Thickness(0, 0, 3, 0)
                 });
                 itemPanel.Children.Add(new TextBlock
                 {
                     Text = snap.Candidates[i].Text,
                     Foreground = isSelected ? ActiveCandTextBrush : InactiveCandTextBrush,
-                    FontSize = 14,
+                    FontSize = candFontSize,
                     FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
                     VerticalAlignment = VerticalAlignment.Center
                 });
@@ -166,7 +176,7 @@ public partial class FloatingPreviewWindow : Window
                     Background = isSelected ? ActiveCandBgBrush : InactiveCandBgBrush,
                     CornerRadius = new CornerRadius(5),
                     Padding = new Thickness(7, 3, 7, 3),
-                    Margin = new Thickness(0, 0, 6, 3),
+                    Margin = verticalLayout ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 6, 3),
                     Cursor = System.Windows.Input.Cursors.Hand,
                     Child = itemPanel
                 };
@@ -193,11 +203,12 @@ public partial class FloatingPreviewWindow : Window
         DictionaryHintText.Text = snap.DictionaryHint;
 
         string punctTag = snap.IsHalfWidthPunctuation ? " · 半角" : string.Empty;
+        string tradTag = snap.IsTraditionalChinese ? " · 繁" : string.Empty;
         PhaseText.Text = snap.Phase switch
         {
             SessionPhase.Composing => snap.IsEnToZhInputMode
                 ? "EN→ZH"
-                : ((snap.IsPersistentDraftMode || showChineseDraft) ? $"草稿{punctTag}" : $"中{punctTag}"),
+                : ((snap.IsPersistentDraftMode || showChineseDraft) ? $"草稿{tradTag}{punctTag}" : $"中{tradTag}{punctTag}"),
             SessionPhase.Translating => isEnToZh ? $"英译中 #{snap.ActiveRequestId}" : $"翻译中 #{snap.ActiveRequestId}",
             SessionPhase.PreviewReady => "按空格上屏",
             SessionPhase.Error => "翻译失败",

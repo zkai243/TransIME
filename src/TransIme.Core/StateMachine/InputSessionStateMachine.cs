@@ -34,6 +34,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_9 = 0x39;
     private const uint VK_A = 0x41;
     private const uint VK_E = 0x45;
+    private const uint VK_F = 0x46;
     private const uint VK_Q = 0x51;
     private const uint VK_Z = 0x5A;
     private const uint VK_NUMPAD0 = 0x60;
@@ -64,6 +65,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private bool _isTranslationDraftMode;
     private bool _isPersistentDraftMode;
     private bool _isEnToZhInputMode;
+    private bool _isTraditionalChinese;
     private bool _isHalfWidthPunctuation;
     private bool _lastIdleKeyWasDigit;
     private int _selectedCandidateIndex;
@@ -114,6 +116,11 @@ public sealed class InputSessionStateMachine : IDisposable
     public bool IsEnToZhInputMode
     {
         get { lock (_sync) return _isEnToZhInputMode; }
+    }
+
+    public bool IsTraditionalChinese
+    {
+        get { lock (_sync) return _isTraditionalChinese; }
     }
 
     private sealed record PendingCommitItem(long RequestId, long ExpectedContextVersion, ulong ExpectedHwnd, string Text);
@@ -331,7 +338,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 return;
             }
 
-            var selected = _inputEngine.SelectCandidate(index);
+            var selected = SelectEffectiveCandidateLocked(index);
             _selectedCandidateIndex = 0;
             if (!string.IsNullOrEmpty(selected))
             {
@@ -346,8 +353,9 @@ public sealed class InputSessionStateMachine : IDisposable
                 {
                     long reqId = ++_nextRequestId;
                     _lastCommittedRequestId = reqId;
-                    _pendingCommit = new PendingCommitItem(reqId, _currentContextVersion, _currentHwnd, _chineseDraft);
-                    LogLocked($"Queued UI candidate commit req#{reqId} ctx=v{_currentContextVersion} len={_chineseDraft.Length}");
+                    string commitText = FormatChineseCommitLocked(_chineseDraft);
+                    _pendingCommit = new PendingCommitItem(reqId, _currentContextVersion, _currentHwnd, commitText);
+                    LogLocked($"Queued UI candidate commit req#{reqId} ctx=v{_currentContextVersion} len={commitText.Length}");
                 }
                 ResetSessionToIdleLocked();
             }
@@ -398,7 +406,57 @@ public sealed class InputSessionStateMachine : IDisposable
         NotifySnapshot();
     }
 
-    private bool IsDraftAccumulationActiveLocked() => _isTranslationDraftMode || _isPersistentDraftMode;
+    private bool IsDraftAccumulationActiveLocked()
+    {
+        bool directByDefault = _settingsAccessor?.Invoke().DirectChineseCommitByDefault ?? true;
+        return _isTranslationDraftMode || _isPersistentDraftMode || !directByDefault;
+    }
+
+    private string FormatChineseCommitLocked(string text)
+    {
+        string result = _isTraditionalChinese ? ChineseTextHelper.ToTraditionalChinese(text) : text;
+        return FormatCommitTextLocked(result);
+    }
+
+    private IReadOnlyList<CandidateItem> GetEffectiveCandidatesLocked()
+    {
+        int maxCount = Math.Clamp(_settingsAccessor?.Invoke().CandidatePageSize ?? 5, 5, 9);
+        var baseCands = _inputEngine.Candidates;
+        var dynamicCands = ChineseTextHelper.GetDynamicCandidates(_inputEngine.PinyinBuffer);
+        if (dynamicCands.Count == 0)
+        {
+            return baseCands.Count <= maxCount ? baseCands : baseCands.Take(maxCount).ToList();
+        }
+
+        var merged = new List<CandidateItem>(Math.Min(maxCount, baseCands.Count + dynamicCands.Count));
+        merged.AddRange(baseCands);
+        foreach (var dc in dynamicCands)
+        {
+            if (!merged.Any(c => c.Text == dc.Text))
+            {
+                merged.Add(dc);
+            }
+        }
+        return merged.Count <= maxCount ? merged : merged.Take(maxCount).ToList();
+    }
+
+    private string? SelectEffectiveCandidateLocked(int index)
+    {
+        var baseCands = _inputEngine.Candidates;
+        if (index >= 0 && index < baseCands.Count)
+        {
+            return _inputEngine.SelectCandidate(index);
+        }
+
+        var all = GetEffectiveCandidatesLocked();
+        if (index >= 0 && index < all.Count)
+        {
+            string text = all[index].Text;
+            _inputEngine.Clear();
+            return text;
+        }
+        return null;
+    }
 
     private HostReply HandlePollCommit(TsfRequest req)
     {
@@ -533,6 +591,7 @@ public sealed class InputSessionStateMachine : IDisposable
             bool isDraftModeToggle = !_isEnglishDirectMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_E;
             bool allowEnToZhMode = _settingsAccessor?.Invoke().EnableEnToZhInputMode ?? true;
             bool isEnToZhModeToggle = !_isEnglishDirectMode && allowEnToZhMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_Q;
+            bool isTraditionalToggle = !_isEnglishDirectMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_F;
 
             // If user disabled EnToZh mode in settings while it was active, cleanly exit it
             if (!allowEnToZhMode && _isEnToZhInputMode)
@@ -615,6 +674,25 @@ public sealed class InputSessionStateMachine : IDisposable
                 shouldNotify = true;
                 reply = new HostReply { EatKey = true, SessionActive = false };
             }
+            else if (isTraditionalToggle)
+            {
+                if (!commitMutation)
+                {
+                    return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+                }
+
+                _isTraditionalChinese = !_isTraditionalChinese;
+                _lastIdleKeyWasDigit = false;
+                LogLocked($"Toggled Traditional Chinese -> {_isTraditionalChinese}");
+                toast = _isTraditionalChinese
+                    ? ("字形 · 繁体中文模式", "繁", "中文输出与译文将自动转为繁体中文（Ctrl+Shift+F 切回简体）")
+                    : ("字形 · 简体中文模式", "简", "已恢复简体中文输出（Ctrl+Shift+F 切换繁体）");
+                toastX = _caretX;
+                toastY = _caretY;
+                toastH = _caretHeight;
+                shouldNotify = _phase != SessionPhase.Idle;
+                reply = new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+            }
             else if (_isEnglishDirectMode)
             {
                 // English direct mode: pass ALL normal keys straight through to target application!
@@ -631,7 +709,8 @@ public sealed class InputSessionStateMachine : IDisposable
                 }
                 bool isPlainLowerLetter = !req.Ctrl && !req.Alt && !req.Shift && req.VkCode >= VK_A && req.VkCode <= VK_Z;
                 bool isAnyLetter = !req.Ctrl && !req.Alt && req.VkCode >= VK_A && req.VkCode <= VK_Z;
-                bool isDigit1To5 = !req.Ctrl && !req.Alt && !req.Shift && req.VkCode >= (VK_0 + 1) && req.VkCode <= (VK_0 + 5);
+                int maxCandDigits = Math.Clamp(_settingsAccessor?.Invoke().CandidatePageSize ?? 5, 5, 9);
+                bool isDigitSelect = !req.Ctrl && !req.Alt && !req.Shift && req.VkCode >= (VK_0 + 1) && req.VkCode <= (VK_0 + (uint)maxCandDigits);
                 bool isIdleDigit = !req.Ctrl && !req.Alt && !req.Shift &&
                     ((req.VkCode >= VK_0 && req.VkCode <= VK_9) || (req.VkCode >= VK_NUMPAD0 && req.VkCode <= VK_NUMPAD9));
                 bool isNavigationKey = !req.Ctrl && !req.Alt &&
@@ -732,7 +811,7 @@ public sealed class InputSessionStateMachine : IDisposable
                         isDirectChineseCommit ||
                         isTriggerTranslate ||
                         isAnyLetter ||
-                        isDigit1To5 ||
+                        isDigitSelect ||
                         isNavigationKey ||
                         symbolText != null ||
                         req.VkCode == VK_SPACE ||
@@ -751,7 +830,7 @@ public sealed class InputSessionStateMachine : IDisposable
                     }
 
                     _lastIdleKeyWasDigit = false;
-                    reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isAnyLetter, isDigit1To5, isNavigationKey, symbolText, isTriggerTranslate);
+                    reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isAnyLetter, isDigitSelect, isNavigationKey, symbolText, isTriggerTranslate);
                     shouldNotify = true;
                 }
             }
@@ -789,7 +868,7 @@ public sealed class InputSessionStateMachine : IDisposable
 
             if (!string.IsNullOrEmpty(_chineseDraft))
             {
-                return CommitTextAndResetLocked(_chineseDraft, "Direct Chinese commit");
+                return CommitTextAndResetLocked(FormatChineseCommitLocked(_chineseDraft), "Direct Chinese commit");
             }
 
             ResetSessionToIdleLocked();
@@ -1025,16 +1104,18 @@ public sealed class InputSessionStateMachine : IDisposable
 
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
-                int candCount = _inputEngine.Candidates.Count;
+                var effCands = GetEffectiveCandidatesLocked();
+                int candCount = effCands.Count;
                 int idx = req.VkCode == VK_SPACE
                     ? Math.Clamp(_selectedCandidateIndex, 0, Math.Max(0, candCount - 1))
                     : (int)(req.VkCode - VK_0 - 1);
-                var selected = _inputEngine.SelectCandidate(idx);
+                var selected = SelectEffectiveCandidateLocked(idx);
                 _selectedCandidateIndex = 0;
                 if (!string.IsNullOrEmpty(selected))
                 {
                     InvalidateInFlightTranslationLocked();
                     _englishPreview = string.Empty;
+                    _dictionaryHint = string.Empty;
                     _chineseDraft += selected;
                 }
 
@@ -1043,7 +1124,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 {
                     if (!string.IsNullOrEmpty(_chineseDraft))
                     {
-                        return CommitTextAndResetLocked(_chineseDraft, "Chinese candidate commit");
+                        return CommitTextAndResetLocked(FormatChineseCommitLocked(_chineseDraft), "Chinese candidate commit");
                     }
                     ResetSessionToIdleLocked();
                     return new HostReply { EatKey = true, SessionActive = false };
@@ -1109,7 +1190,7 @@ public sealed class InputSessionStateMachine : IDisposable
             // Default Mainland China IME behavior: typing punctuation while composing commits Chinese + punctuation immediately!
             if (!IsDraftAccumulationActiveLocked())
             {
-                return CommitTextAndResetLocked(_chineseDraft, "Chinese + punctuation commit");
+                return CommitTextAndResetLocked(FormatChineseCommitLocked(_chineseDraft), "Chinese + punctuation commit");
             }
 
             _phase = SessionPhase.Composing;
@@ -1418,7 +1499,7 @@ public sealed class InputSessionStateMachine : IDisposable
         _dictionaryHint = string.Empty;
 
         bool allowEnToZh = _settingsAccessor?.Invoke().EnableEnToZhInputMode ?? true;
-        _activeDirection = (_isEnToZhInputMode || (allowEnToZh && LooksLikePureEnglish(_chineseDraft)))
+        _activeDirection = (_isEnToZhInputMode || (allowEnToZh && !SelectionTranslationService.IsPrimarilyChinese(_chineseDraft) && _chineseDraft.Any(char.IsAsciiLetter)))
             ? TranslationDirection.EnToZh
             : TranslationDirection.ZhToEn;
 
@@ -1583,7 +1664,7 @@ public sealed class InputSessionStateMachine : IDisposable
 
     private TranslationSessionSnapshot CreateSnapshotLocked()
     {
-        var cands = _inputEngine.Candidates.ToList();
+        var cands = GetEffectiveCandidatesLocked();
         int selIdx = cands.Count > 0 ? Math.Clamp(_selectedCandidateIndex, 0, cands.Count - 1) : 0;
         return new TranslationSessionSnapshot(
             Phase: _phase,
@@ -1604,7 +1685,8 @@ public sealed class InputSessionStateMachine : IDisposable
             IsHalfWidthPunctuation: _isHalfWidthPunctuation,
             IsEnToZhInputMode: _isEnToZhInputMode,
             ActiveDirection: _activeDirection,
-            DictionaryHint: _dictionaryHint);
+            DictionaryHint: _dictionaryHint,
+            IsTraditionalChinese: _isTraditionalChinese);
     }
 
     private void NotifySnapshot()

@@ -43,6 +43,17 @@ public sealed class NamedPipeServer : IDisposable
                 PipeAccessRights.FullControl,
                 AccessControlType.Allow));
         }
+
+        // Allow UWP / AppContainer apps (Windows Search, Store, WinUI) running under the same user session
+        try
+        {
+            var appPackagesSid = new SecurityIdentifier("S-1-15-2-1");
+            _pipeSecurity.AddAccessRule(new PipeAccessRule(
+                appPackagesSid,
+                PipeAccessRights.ReadWrite,
+                AccessControlType.Allow));
+        }
+        catch { }
     }
 
     public void Start()

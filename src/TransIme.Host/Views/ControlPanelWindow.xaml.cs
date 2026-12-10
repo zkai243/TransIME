@@ -31,6 +31,8 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
+    private const string CurrentAppVersion = "v0.6.0";
+    private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 
     public ControlPanelWindow(
@@ -81,6 +83,7 @@ public partial class ControlPanelWindow : Window
 
         LoadSettingsToUi();
         _initializing = false;
+        _ = CheckForUpdatesAsync(silent: true);
     }
 
     private void LoadSettingsToUi()
@@ -99,6 +102,7 @@ public partial class ControlPanelWindow : Window
         TimeoutBox.Text = _settings.TimeoutSeconds.ToString();
         RetriesBox.Text = _settings.MaxRetries.ToString();
         ClipboardFallbackCheckBox.IsChecked = _settings.EnableClipboardFallback;
+        DirectChineseByDefaultCheckBox.IsChecked = _settings.DirectChineseCommitByDefault;
         EnableEnToZhInputModeCheckBox.IsChecked = _settings.EnableEnToZhInputMode;
         EnableSelectionReplaceCheckBox.IsChecked = _settings.EnableSelectionReplace;
         SingleWordWithEcdictRadio.IsChecked = _settings.ShowEcdictInSingleWordTranslate;
@@ -113,6 +117,16 @@ public partial class ControlPanelWindow : Window
         PanguSpacingCheckBox.IsChecked = _settings.EnablePanguSpacing;
         AutoSpeakWordCheckBox.IsChecked = _settings.AutoSpeakSelectionWord;
         EnableHistoryCheckBox.IsChecked = _settings.EnableHistoryRecording;
+        FuzzyPinyinCheckBox.IsChecked = _settings.EnableFuzzyPinyin;
+        LayoutVerticalRadio.IsChecked = _settings.VerticalCandidateLayout;
+        LayoutHorizontalRadio.IsChecked = !_settings.VerticalCandidateLayout;
+        PageSize7Radio.IsChecked = _settings.CandidatePageSize == 7;
+        PageSize9Radio.IsChecked = _settings.CandidatePageSize >= 9;
+        PageSize5Radio.IsChecked = _settings.CandidatePageSize <= 5 || (_settings.CandidatePageSize != 7 && _settings.CandidatePageSize < 9);
+        FontSize13Radio.IsChecked = _settings.CandidateFontSize <= 13;
+        FontSize16Radio.IsChecked = _settings.CandidateFontSize == 16;
+        FontSize18Radio.IsChecked = _settings.CandidateFontSize >= 18;
+        FontSize14Radio.IsChecked = _settings.CandidateFontSize == 14 || (_settings.CandidateFontSize != 13 && _settings.CandidateFontSize != 16 && _settings.CandidateFontSize < 18);
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -387,6 +401,7 @@ public partial class ControlPanelWindow : Window
     private void TranslationBehaviorChanged(object sender, RoutedEventArgs e)
     {
         if (_initializing) return;
+        _settings.DirectChineseCommitByDefault = DirectChineseByDefaultCheckBox.IsChecked == true;
         _settings.EnableEnToZhInputMode = EnableEnToZhInputModeCheckBox.IsChecked == true;
         _settings.EnableSelectionReplace = EnableSelectionReplaceCheckBox.IsChecked == true;
         _settings.ShowEcdictInSingleWordTranslate = SingleWordWithEcdictRadio.IsChecked == true;
@@ -395,13 +410,105 @@ public partial class ControlPanelWindow : Window
         _settings.EnablePanguSpacing = PanguSpacingCheckBox.IsChecked == true;
         _settings.AutoSpeakSelectionWord = AutoSpeakWordCheckBox.IsChecked == true;
         _settings.EnableHistoryRecording = EnableHistoryCheckBox.IsChecked == true;
+        _settings.VerticalCandidateLayout = LayoutVerticalRadio.IsChecked == true;
+
+        if (FontSize13Radio.IsChecked == true) _settings.CandidateFontSize = 13;
+        else if (FontSize16Radio.IsChecked == true) _settings.CandidateFontSize = 16;
+        else if (FontSize18Radio.IsChecked == true) _settings.CandidateFontSize = 18;
+        else _settings.CandidateFontSize = 14;
+
         if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
         else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
         else if (ToneTechRadio.IsChecked == true) _settings.Tone = TranslationTone.TechnicalDocs;
         else _settings.Tone = TranslationTone.Standard;
 
         _settingsStore.Save(_settings);
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated settings: EnToZh={_settings.EnableEnToZhInputMode}, Replace={_settings.EnableSelectionReplace}, Tone={_settings.Tone}, PerApp={_settings.EnablePerAppModeMemory}, Pangu={_settings.EnablePanguSpacing}");
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated settings: DirectZh={_settings.DirectChineseCommitByDefault}, EnToZh={_settings.EnableEnToZhInputMode}, Layout={(_settings.VerticalCandidateLayout ? "Vertical" : "Horizontal")}, Font={_settings.CandidateFontSize}px");
+    }
+
+    private async void RimePreferencesChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        _settings.EnableFuzzyPinyin = FuzzyPinyinCheckBox.IsChecked == true;
+        if (PageSize7Radio.IsChecked == true) _settings.CandidatePageSize = 7;
+        else if (PageSize9Radio.IsChecked == true) _settings.CandidatePageSize = 9;
+        else _settings.CandidatePageSize = 5;
+        _settingsStore.Save(_settings);
+
+        if (_inputEngine is RimeNativeInputEngine rime)
+        {
+            bool fuzzy = _settings.EnableFuzzyPinyin;
+            int pageSize = _settings.CandidatePageSize;
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Applying Rime preferences (Fuzzy={fuzzy}, PageSize={pageSize})…");
+            await Task.Run(() => rime.ConfigurePreferences(fuzzy, pageSize));
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Rime preferences applied and redeployed.");
+        }
+    }
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        CheckUpdateButton.Content = "检查中…";
+        await CheckForUpdatesAsync(silent: false);
+        CheckUpdateButton.Content = "检查更新";
+        CheckUpdateButton.IsEnabled = true;
+    }
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("TransIME-Updater/0.6");
+            string json = await http.GetStringAsync("https://api.github.com/repos/zkai243/TransIME/releases/latest");
+            using var doc = JsonDocument.Parse(json);
+            string latestTag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
+            string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? _latestReleaseUrl) : _latestReleaseUrl;
+
+            if (!string.IsNullOrWhiteSpace(latestTag) &&
+                !string.Equals(latestTag, CurrentAppVersion, StringComparison.OrdinalIgnoreCase) &&
+                IsNewerVersion(latestTag, CurrentAppVersion))
+            {
+                _latestReleaseUrl = htmlUrl;
+                UpdateBannerText.Text = $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧前往 GitHub 下载更新。";
+                UpdateBannerBorder.Visibility = Visibility.Visible;
+                DownloadUpdateButton.Visibility = Visibility.Visible;
+            }
+            else if (!silent)
+            {
+                UpdateBannerText.Text = $"当前已是最新版本（{CurrentAppVersion}）。";
+                UpdateBannerBorder.Visibility = Visibility.Visible;
+                DownloadUpdateButton.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch
+        {
+            if (!silent)
+            {
+                UpdateBannerText.Text = "检查更新失败（请检查网络连接，或稍后重试）。";
+                UpdateBannerBorder.Visibility = Visibility.Visible;
+                DownloadUpdateButton.Visibility = Visibility.Collapsed;
+            }
+        }
+    }
+
+    private static bool IsNewerVersion(string latestTag, string currentTag)
+    {
+        if (Version.TryParse(latestTag.TrimStart('v', 'V'), out var latest) &&
+            Version.TryParse(currentTag.TrimStart('v', 'V'), out var current))
+        {
+            return latest > current;
+        }
+        return false;
+    }
+
+    private void DownloadUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void ApplyLlmPreset_Click(object sender, RoutedEventArgs e)

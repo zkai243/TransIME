@@ -36,9 +36,14 @@ public sealed class AppSettings
     public uint TranslateVk { get; set; } = 0x09;                // VK_TAB
     public uint DirectChineseModifiers { get; set; } = 0x0004;   // MOD_SHIFT (4)
     public uint DirectChineseVk { get; set; } = 0x0D;            // VK_RETURN (Shift + Enter)
+    public bool DirectChineseCommitByDefault { get; set; } = true; // true: Mainland China IME direct commit; false: original draft-first mode
     public bool EnableEnToZhInputMode { get; set; } = true;      // Scheme A: Ctrl+Shift+Q En->Zh input mode + auto-detect
     public bool EnableSelectionReplace { get; set; } = true;     // Scheme B: one-click replace in selection popup
     public bool ShowEcdictInSingleWordTranslate { get; set; } = true; // Single-word En->Zh: show ECDICT dictionary + concise commit
+    public bool EnableFuzzyPinyin { get; set; } = false;         // Rime fuzzy pinyin (z/zh, c/ch, s/sh, l/n, in/ing, en/eng, an/ang)
+    public bool VerticalCandidateLayout { get; set; } = false;   // Horizontal vs. Vertical candidate bar
+    public int CandidateFontSize { get; set; } = 14;             // Candidate bar font size (12..20)
+    public int CandidatePageSize { get; set; } = 5;              // Candidates per page (5..9)
     public TranslationTone Tone { get; set; } = TranslationTone.Standard;
     public string GlossaryText { get; set; } = string.Empty;
     public bool EnableOfflineWarmup { get; set; } = true;

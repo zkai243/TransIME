@@ -1,6 +1,6 @@
 # TransIME — Windows Bidirectional Chinese–English Translation IME & Selection Lookup
 
-> **Version: `v0.5.1` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
+> **Version: `v0.6.0` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
 >
 > **[中文](README.md) | English**
 
@@ -58,10 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. Package slimmed portable release & ZIP (release/TransIME-v0.5.1-win-x64.zip)
+# 3. Package slimmed portable release & ZIP (release/TransIME-v0.6.0-win-x64.zip)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.5.1-win-x64.exe)
+# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.6.0-win-x64.exe)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

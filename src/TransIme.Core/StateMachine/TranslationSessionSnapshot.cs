@@ -32,4 +32,5 @@ public sealed record TranslationSessionSnapshot(
     bool IsHalfWidthPunctuation = false,
     bool IsEnToZhInputMode = false,
     TranslationDirection ActiveDirection = TranslationDirection.ZhToEn,
-    string DictionaryHint = "");
+    string DictionaryHint = "",
+    bool IsTraditionalChinese = false);

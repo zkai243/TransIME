@@ -15,6 +15,7 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
     private readonly object _rimeLock = new();
     private nuint _sessionId;
     private string _currentSchemaId;
+    private int _pageSize = 5;
     private string _pinyin = string.Empty;
     private List<CandidateItem> _candidates = [];
     private bool _disposed;
@@ -146,6 +147,41 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
         }
 
         return newLines.Count;
+    }
+
+    public void ConfigurePreferences(bool fuzzyPinyin, int pageSize)
+    {
+        lock (_rimeLock)
+        {
+            if (_disposed) return;
+            _pageSize = Math.Clamp(pageSize, 5, 9);
+
+            string defaultCustomPath = Path.Combine(_userDataDir, "default.custom.yaml");
+            string defaultYaml = $"patch:\n  menu/page_size: {_pageSize}\n";
+            File.WriteAllText(defaultCustomPath, defaultYaml, new UTF8Encoding(false));
+
+            string pinyinCustomPath = Path.Combine(_userDataDir, "transime_pinyin.custom.yaml");
+            if (fuzzyPinyin)
+            {
+                string fuzzyYaml = """
+patch:
+  speller/algebra/+:
+    - derive/^([zcs])h/$1/
+    - derive/^([zcs])([^h])/$1h$2/
+    - derive/^l/n/
+    - derive/^n/l/
+    - derive/([aei])n$/$1ng/
+    - derive/([aei])ng$/$1n/
+""";
+                File.WriteAllText(pinyinCustomPath, fuzzyYaml, new UTF8Encoding(false));
+            }
+            else if (File.Exists(pinyinCustomPath))
+            {
+                try { File.Delete(pinyinCustomPath); } catch { }
+            }
+
+            RedeployLocked();
+        }
     }
 
     public void Redeploy()
@@ -313,7 +349,7 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
                 if (ctx.Menu.NumCandidates > 0 && ctx.Menu.Candidates != IntPtr.Zero)
                 {
                     int stride = Marshal.SizeOf<RimeCandidate>();
-                    int count = Math.Min(ctx.Menu.NumCandidates, 5);
+                    int count = Math.Min(ctx.Menu.NumCandidates, _pageSize);
                     for (int i = 0; i < count; i++)
                     {
                         var cand = Marshal.PtrToStructure<RimeCandidate>(ctx.Menu.Candidates + i * stride);
