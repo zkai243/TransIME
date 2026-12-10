@@ -24,6 +24,7 @@ public partial class SelectionPopupWindow : Window
     private readonly TranslationHistoryStore? _historyStore;
     private readonly Func<AppSettings>? _settingsAccessor;
     private bool _nonActivatingApplied;
+    private bool _userDraggedPopup;
     private string _latestSource = string.Empty;
     private string _latestTranslation = string.Empty;
     private string _latestReplaceText = string.Empty;
@@ -55,9 +56,21 @@ public partial class SelectionPopupWindow : Window
         SourceInitialized += (_, _) => ApplyNoActivate();
         SizeChanged += (_, _) =>
         {
-            if (IsVisible)
+            if (IsVisible && !_userDraggedPopup)
             {
                 Win32WindowHelper.PositionNearCaret(this, _lastAnchorX, _lastAnchorY, 18);
+            }
+        };
+        MouseLeftButtonDown += (_, args) =>
+        {
+            if (args.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+            {
+                _userDraggedPopup = true;
+                _outsideClickTimer.Stop();
+                try { DragMove(); } catch { }
+                _shownUtc = DateTime.UtcNow;
+                _wasMouseDown = false;
+                if (IsVisible) _outsideClickTimer.Start();
             }
         };
     }
@@ -247,6 +260,7 @@ public partial class SelectionPopupWindow : Window
         _lastAnchorY = anchorY;
         _shownUtc = DateTime.UtcNow;
         _wasMouseDown = false;
+        _userDraggedPopup = false;
 
         if (!IsVisible)
         {

@@ -31,7 +31,7 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v0.7.0";
+    private const string CurrentAppVersion = "v0.8.0";
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 
@@ -113,6 +113,7 @@ public partial class ControlPanelWindow : Window
         ToneTechRadio.IsChecked = _settings.Tone == TranslationTone.TechnicalDocs;
         GlossaryTextBox.Text = _settings.GlossaryText;
         OfflineWarmupCheckBox.IsChecked = _settings.EnableOfflineWarmup;
+        CloudFallbackNmtCheckBox.IsChecked = _settings.FallbackToLocalNmtOnCloudError;
         PerAppModeMemoryCheckBox.IsChecked = _settings.EnablePerAppModeMemory;
         PanguSpacingCheckBox.IsChecked = _settings.EnablePanguSpacing;
         AutoSpeakWordCheckBox.IsChecked = _settings.AutoSpeakSelectionWord;
@@ -409,6 +410,7 @@ public partial class ControlPanelWindow : Window
         _settings.EnableSelectionReplace = EnableSelectionReplaceCheckBox.IsChecked == true;
         _settings.ShowEcdictInSingleWordTranslate = SingleWordWithEcdictRadio.IsChecked == true;
         _settings.EnableOfflineWarmup = OfflineWarmupCheckBox.IsChecked == true;
+        _settings.FallbackToLocalNmtOnCloudError = CloudFallbackNmtCheckBox.IsChecked == true;
         _settings.EnablePerAppModeMemory = PerAppModeMemoryCheckBox.IsChecked == true;
         _settings.EnablePanguSpacing = PanguSpacingCheckBox.IsChecked == true;
         _settings.AutoSpeakSelectionWord = AutoSpeakWordCheckBox.IsChecked == true;
@@ -891,5 +893,87 @@ public partial class ControlPanelWindow : Window
     {
         _logLines.Clear();
         LogTextBox.Clear();
+    }
+
+    private sealed record SettingsBackupPayload(
+        string Version,
+        DateTime ExportedUtc,
+        AppSettings Settings,
+        List<HistoryEntry> History);
+
+    private void ExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "导出 TransIME 配置与生词本备份",
+            Filter = "JSON 备份文件 (*.json)|*.json",
+            FileName = $"TransIME-Backup-{DateTime.Now:yyyyMMdd-HHmm}.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            var payload = new SettingsBackupPayload(
+                CurrentAppVersion,
+                DateTime.UtcNow,
+                _settings,
+                _historyStore.GetAll().ToList());
+            string json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(dlg.FileName, json, new System.Text.UTF8Encoding(false));
+            BackupStatusText.Text = $"已导出备份至：{Path.GetFileName(dlg.FileName)}（含 {payload.History.Count} 条历史/生词记录）";
+            BackupStatusText.Visibility = Visibility.Visible;
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Exported settings & vocabulary backup -> {dlg.FileName}");
+        }
+        catch (Exception ex)
+        {
+            BackupStatusText.Text = $"导出失败：{ex.Message}";
+            BackupStatusText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ImportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "导入 TransIME 配置与生词本备份",
+            Filter = "JSON 备份文件 (*.json)|*.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            string json = File.ReadAllText(dlg.FileName);
+            var payload = JsonSerializer.Deserialize<SettingsBackupPayload>(json);
+            if (payload?.Settings == null)
+            {
+                BackupStatusText.Text = "导入失败：文件格式无效。";
+                BackupStatusText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            // Copy all properties from imported settings into live _settings instance
+            foreach (var prop in typeof(AppSettings).GetProperties().Where(p => p.CanRead && p.CanWrite))
+            {
+                prop.SetValue(_settings, prop.GetValue(payload.Settings));
+            }
+            _settingsStore.Save(_settings);
+
+            int mergedCount = payload.History is { Count: > 0 }
+                ? _historyStore.MergeEntries(payload.History)
+                : 0;
+
+            _initializing = true;
+            LoadSettingsToUi();
+            _initializing = false;
+
+            BackupStatusText.Text = $"已成功恢复配置（版本 {payload.Version}），并合并 {mergedCount} 条历史/生词记录！";
+            BackupStatusText.Visibility = Visibility.Visible;
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Imported backup from {dlg.FileName} (merged {mergedCount} history entries).");
+        }
+        catch (Exception ex)
+        {
+            BackupStatusText.Text = $"导入失败：{ex.Message}";
+            BackupStatusText.Visibility = Visibility.Visible;
+        }
     }
 }

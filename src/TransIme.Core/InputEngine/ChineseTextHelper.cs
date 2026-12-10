@@ -32,7 +32,10 @@ public static class ChineseTextHelper
         ["jiayou"] = ["💪", "🔥"],
         ["xiexie"] = ["🙏", "🌹"],
         ["woshou"] = ["🤝"],
-        ["guzhang"] = ["👏"]
+        ["guzhang"] = ["👏"],
+        ["jiantou"] = ["→", "←", "↑", "↓", "↔"],
+        ["fuhao"] = ["✓", "✗", "★", "☆", "•", "±", "×", "÷", "℃"],
+        ["xuhao"] = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]
     };
 
     public static string ToTraditionalChinese(string simplified)

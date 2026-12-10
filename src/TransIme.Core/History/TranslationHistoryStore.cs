@@ -121,6 +121,48 @@ public sealed class TranslationHistoryStore
         HistoryChanged?.Invoke();
     }
 
+    public int MergeEntries(IEnumerable<HistoryEntry> incoming)
+    {
+        int added = 0;
+        lock (_sync)
+        {
+            foreach (var item in incoming)
+            {
+                if (string.IsNullOrWhiteSpace(item.Source) || string.IsNullOrWhiteSpace(item.Translation)) continue;
+                int existingIdx = _entries.FindIndex(e =>
+                    string.Equals(e.Source, item.Source, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Translation, item.Translation, StringComparison.Ordinal));
+                if (existingIdx >= 0)
+                {
+                    if (item.IsStarred && !_entries[existingIdx].IsStarred)
+                    {
+                        _entries[existingIdx] = _entries[existingIdx] with { IsStarred = true };
+                        added++;
+                    }
+                    continue;
+                }
+
+                _entries.Add(item);
+                added++;
+            }
+
+            if (added > 0)
+            {
+                _entries.Sort((a, b) => b.TimestampUtc.CompareTo(a.TimestampUtc));
+                while (_entries.Count > MaxEntries)
+                {
+                    int evictIdx = _entries.FindLastIndex(e => !e.IsStarred);
+                    if (evictIdx < 0) evictIdx = _entries.Count - 1;
+                    _entries.RemoveAt(evictIdx);
+                }
+                SaveToDiskLocked();
+            }
+        }
+
+        if (added > 0) HistoryChanged?.Invoke();
+        return added;
+    }
+
     public void ExportCsv(string filePath)
     {
         IReadOnlyList<HistoryEntry> snapshot = GetAll();

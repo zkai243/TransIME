@@ -54,6 +54,7 @@ internal static class Program
             ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync),
             ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync),
             ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync),
+            ("30. CloudErrorFallbackToOfflineNmt_HistoryMerge_AndSymbolCandidates", TestV080FeaturesAsync),
         };
 
         int passed = 0;
@@ -1196,5 +1197,68 @@ internal static class Program
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestV080FeaturesAsync()
+    {
+        // 1. Symbol & circled-number dynamic candidates (jiantou / fuhao / xuhao)
+        var arrows = ChineseTextHelper.GetDynamicCandidates("jiantou");
+        Require(arrows.Any(c => c.Text == "→") && arrows.Any(c => c.Text == "↓"), "Expected arrow candidates for 'jiantou'");
+        var nums = ChineseTextHelper.GetDynamicCandidates("xuhao");
+        Require(nums.Any(c => c.Text == "①") && nums.Any(c => c.Text == "⑤"), "Expected circled numbers for 'xuhao'");
+
+        // 2. TranslationHistoryStore.MergeEntries deduplication & star preservation
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeV080Test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new TranslationHistoryStore(tempDir);
+            store.Add("latency", "n. 延迟", "EN→ZH", "ECDICT", isWord: true);
+            var incoming = new[]
+            {
+                new HistoryEntry(DateTime.UtcNow, "latency", "n. 延迟", "EN→ZH", "ECDICT", true, IsStarred: true),
+                new HistoryEntry(DateTime.UtcNow, "throughput", "n. 吞吐量", "EN→ZH", "ECDICT", true, IsStarred: true)
+            };
+            int merged = store.MergeEntries(incoming);
+            Require(merged == 2, $"Expected 2 merged updates (star upgrade + new item), got {merged}");
+            Require(store.IsStarred("latency") && store.IsStarred("throughput"), "Both merged entries must be starred");
+            Require(store.GetAll().Count == 2, $"Expected 2 deduplicated entries, got {store.GetAll().Count}");
+
+            // 3. Automatic Cloud -> Offline NMT fallback when Cloud returns HTTP 500
+            var secretStore = new DpapiSecretStore(tempDir);
+            secretStore.SaveApiKey("sk-fallback-test", DpapiSecretStore.ChannelOpenAi);
+            var settings = new AppSettings
+            {
+                Backend = TranslationBackendKind.OpenAiCompatible,
+                ApiBaseUrl = "https://mock.local/v1",
+                ModelName = "test-model",
+                MaxRetries = 0,
+                FallbackToLocalNmtOnCloudError = true
+            };
+
+            var failingHandler = new StubHttpHandler((_, _) =>
+                new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                {
+                    Content = new StringContent("{\"error\":\"upstream down\"}", Encoding.UTF8, "application/json")
+                });
+
+            string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+            string hostOutDir = Path.Combine(repoRoot, "src", "TransIme.Host", "bin", "Release", "net8.0-windows");
+            using var http = new HttpClient(failingHandler);
+            using var openAi = new OpenAiCompatibleTranslationProvider(() => settings, secretStore, http);
+            using var azure = new AzureTranslatorProvider(() => settings, secretStore, http);
+            using var nmt = new LocalNmtTranslationProvider(hostOutDir);
+            var switchable = new SwitchableTranslationProvider(() => settings, new MockTranslationProvider(), openAi, azure, nmt);
+
+            if (nmt.IsModelAvailable)
+            {
+                var fb = await switchable.TranslateAsync(new TranslationRequest(1, "你好世界", 1), CancellationToken.None);
+                Require(fb.Success && !string.IsNullOrWhiteSpace(fb.TranslatedText),
+                    $"Expected seamless fallback to offline NMT when cloud returned 500, got error: {fb.ErrorMessage}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

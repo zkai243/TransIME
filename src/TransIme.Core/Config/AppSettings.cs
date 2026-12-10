@@ -48,6 +48,7 @@ public sealed class AppSettings
     public TranslationTone Tone { get; set; } = TranslationTone.Standard;
     public string GlossaryText { get; set; } = string.Empty;
     public bool EnableOfflineWarmup { get; set; } = true;
+    public bool FallbackToLocalNmtOnCloudError { get; set; } = true;
     public bool EnablePerAppModeMemory { get; set; } = true;
     public bool EnablePanguSpacing { get; set; } = false;
     public bool EnableHistoryRecording { get; set; } = true;

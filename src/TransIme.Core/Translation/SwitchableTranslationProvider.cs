@@ -71,12 +71,32 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
             _ => await _mockProvider.TranslateAsync(effectiveReq, cancellationToken)
         };
 
-        if (res.Success && tokenMap.Count > 0)
+        bool usedOfflineFallback = false;
+        if (!res.Success &&
+            settings.FallbackToLocalNmtOnCloudError &&
+            (settings.Backend == TranslationBackendKind.AzureTranslator || settings.Backend == TranslationBackendKind.OpenAiCompatible) &&
+            _localNmtProvider.IsModelAvailable)
+        {
+            var fallbackGlossary = GlossaryHelper.Parse(settings.GlossaryText);
+            var (fbText, fbMap) = GlossaryHelper.ProtectTerms(request.SourceText, fallbackGlossary);
+            var fbReq = fbMap.Count > 0 ? request with { SourceText = fbText } : request;
+            var fbRes = await _localNmtProvider.TranslateAsync(fbReq, cancellationToken);
+            if (fbRes.Success && !string.IsNullOrWhiteSpace(fbRes.TranslatedText))
+            {
+                string restored = fbMap.Count > 0
+                    ? GlossaryHelper.RestoreTerms(fbRes.TranslatedText, fbMap)
+                    : fbRes.TranslatedText;
+                res = fbRes with { TranslatedText = restored };
+                usedOfflineFallback = true;
+            }
+        }
+
+        if (!usedOfflineFallback && res.Success && tokenMap.Count > 0)
         {
             res = res with { TranslatedText = GlossaryHelper.RestoreTerms(res.TranslatedText, tokenMap) };
         }
 
-        if (res.Success && !string.IsNullOrWhiteSpace(res.TranslatedText) && settings.Backend != TranslationBackendKind.Mock)
+        if (!usedOfflineFallback && res.Success && !string.IsNullOrWhiteSpace(res.TranslatedText) && settings.Backend != TranslationBackendKind.Mock)
         {
             PutCache(cacheKey, res.TranslatedText);
         }

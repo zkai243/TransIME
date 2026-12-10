@@ -657,6 +657,22 @@
                         </StackPanel>
                     </Border>
 
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="导出配置备份…" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ExportBackup_Click"/>
+                                    <Button Content="导入配置恢复…" Style="{StaticResource AccentButton}" Click="ImportBackup_Click"/>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="配置与生词本备份（跨设备迁移）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="一键导出所有偏好设置、术语表与生词收藏为 JSON（不含加密 API Key），换机或重装后可无损恢复" Style="{StaticResource Hint}" Margin="0,4,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="BackupStatusText" FontSize="12" Foreground="#7EE787" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock x:Name="PipeInfoText" Style="{StaticResource Hint}" FontSize="11" Foreground="#6E7681"
                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="4,2,0,0"/>
                 </StackPanel>
@@ -999,13 +1015,25 @@
                     </UniformGrid>
 
                     <Border Style="{StaticResource Card}">
-                        <CheckBox x:Name="OfflineWarmupCheckBox" Style="{StaticResource ToggleSwitch}"
-                                  Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
-                            <StackPanel>
-                                <TextBlock Text="离线 NMT 启动后台静默预热" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="启动 3 秒后在后台自动加载本地离线模型，消除首次按 Tab 时的冷启动等待（~60 ms 秒出）" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-                            </StackPanel>
-                        </CheckBox>
+                        <StackPanel>
+                            <CheckBox x:Name="OfflineWarmupCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="离线 NMT 启动后台静默预热" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="启动 3 秒后在后台自动加载本地离线模型，消除首次按 Tab 时的冷启动等待（~60 ms 秒出）" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
+                            <CheckBox x:Name="CloudFallbackNmtCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="云端异常时自动降级本地离线 NMT（高可用兜底）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="当 Azure / OpenAI / DeepSeek 因断网、超时或限流 (429) 失败时，自动无缝切换本地离线模型返回译文，绝不中断打字" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock Text="云端服务与本机 Ollama 配置" FontSize="12" FontWeight="SemiBold" Foreground="#79C0FF" Margin="2,8,0,8"/>
