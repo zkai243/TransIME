@@ -3,7 +3,7 @@
 #define MyAppVersion "0.7.0"
 #define MyAppPublisher "TransIME Open Source"
 #define MyAppExeName "TransIme.Host.exe"
-#define SourceDir "..\release\TransIME-v0.6.0-win-x64"
+#define SourceDir "..\release\TransIME-v" + MyAppVersion + "-win-x64"
 
 [Setup]
 AppId={{7F4B2C91-5E8A-4D3B-9C12-6A7E8F90B101}
