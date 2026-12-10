@@ -39,6 +39,24 @@ public static class Win32WindowHelper
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public static void ApplyDarkTitleBar(Window window)
+    {
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(window).EnsureHandle();
+            int useDark = 1;
+            // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win11 / Win10 20H1+), fallback 19 for older Win10
+            if (DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int)) != 0)
+            {
+                DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
+            }
+        }
+        catch { }
+    }
+
     public static void MakeNonActivating(Window window)
     {
         var helper = new WindowInteropHelper(window);

@@ -217,6 +217,84 @@
             </Setter>
         </Style>
 
+        <!-- ===== Cyber-Dark ComboBox ===== -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="5" Margin="3,1">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#162844"/>
+                                <Setter Property="Foreground" Value="#38E8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#0284C7"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="{StaticResource InputBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd" Background="#070C17" BorderBrush="#223557" BorderThickness="1" CornerRadius="7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="26"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 0 0 L 4 4 L 8 0 Z" Fill="#38BDF8"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="10,6,28,6" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
+                                <Border x:Name="DropDownBorder" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="260"
+                                        Background="#0B1222" BorderBrush="#223557" BorderThickness="1" CornerRadius="8" Margin="0,4,0,0" Padding="0,4">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel IsItemsHost="True"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- ===== Slim ScrollBar ===== -->
         <Style x:Key="SlimThumb" TargetType="Thumb">
             <Setter Property="Template">
@@ -451,7 +529,7 @@
                                             <Ellipse Width="8" Height="8" Fill="#00E5FF" VerticalAlignment="Center"/>
                                             <TextBlock Text="神经引擎待命中" FontSize="11.5" Foreground="#38E8FF" Margin="8,0,0,0"/>
                                         </StackPanel>
-                                        <TextBlock Text="v0.4.0 · 开源版" FontSize="11" Foreground="#64748B" Margin="0,6,0,0"/>
+                                        <TextBlock Text="v0.5.0 · 开源版" FontSize="11" Foreground="#64748B" Margin="0,6,0,0"/>
                                     </StackPanel>
                                     <StackPanel IsItemsHost="True"/>
                                 </DockPanel>
@@ -652,6 +730,39 @@
                                          FontFamily="Cascadia Mono, Consolas" FontSize="12"/>
                                 <TextBlock x:Name="GlossaryStatusText" FontSize="11.5" Foreground="#38E8FF" Margin="0,6,0,0"/>
                             </StackPanel>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
+                            <CheckBox x:Name="PerAppModeMemoryCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="按应用自动记忆中 / 英输入模式" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="在终端 / IDE 切过英文直出后，切回微信/浏览器自动恢复中文，切回终端自动保持英文"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
+                            <CheckBox x:Name="PanguSpacingCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="中英混排自动加空格（盘古之白）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="译文上屏时自动在中文与英文/数字之间补齐单个空格（如「使用 TransIME 翻译」）"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
+                            <CheckBox x:Name="AutoSpeakWordCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="划词查单词自动朗读英文发音" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="划词命中本地 ECDICT 单词时自动调用系统离线语音朗读，方便背单词练听力"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
                     </Border>
 
@@ -836,6 +947,14 @@
                                     <TextBlock Text="OpenAI 兼容协议 / 本机 Ollama" Style="{StaticResource CardTitle}"/>
                                 </StackPanel>
                             </DockPanel>
+                            <WrapPanel Margin="0,0,0,12">
+                                <TextBlock Text="一键预设：" Foreground="#8A9BB8" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                                <Button Content="DeepSeek" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,4" Click="ApplyLlmPreset_Click" Tag="https://api.deepseek.com/v1|deepseek-chat"/>
+                                <Button Content="通义千问" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,4" Click="ApplyLlmPreset_Click" Tag="https://dashscope.aliyuncs.com/compatible-mode/v1|qwen-plus"/>
+                                <Button Content="硅基流动" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,4" Click="ApplyLlmPreset_Click" Tag="https://api.siliconflow.cn/v1|Qwen/Qwen2.5-7B-Instruct"/>
+                                <Button Content="OpenAI" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,4" Click="ApplyLlmPreset_Click" Tag="https://api.openai.com/v1|gpt-4o-mini"/>
+                                <Button Content="Gemini" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="0,0,6,4" Click="ApplyLlmPreset_Click" Tag="https://generativelanguage.googleapis.com/v1beta/openai|gemini-2.5-flash"/>
+                            </WrapPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="2*"/>
@@ -971,6 +1090,43 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+        </TabItem>
+
+        <!-- ================= 历史与生词本 ================= -->
+        <TabItem Header="历史与生词" Tag="&#xE81C;">
+            <Grid Margin="32,28,32,28">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,14">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="导出 CSV…" Style="{StaticResource AccentButton}" Margin="0,0,8,0" Click="ExportHistory_Click"/>
+                        <Button Content="清空记录" Style="{StaticResource DangerButton}" Click="ClearHistory_Click"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="翻译历史与生词本" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="本地保存最近 150 条翻译与划词查词记录，可随时回看、朗读发音或导出为 CSV 复习。" Style="{StaticResource PageSubtitle}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                    <CheckBox x:Name="EnableHistoryCheckBox" Style="{StaticResource ToggleSwitch}"
+                              Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                        <StackPanel>
+                            <TextBlock Text="启用本地翻译历史记录" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="关闭后不再记录新的翻译与查词历史（数据仅存本机，不上传云端）" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </CheckBox>
+                </Border>
+
+                <Border Grid.Row="2" Background="#0A101E" BorderBrush="#1B2A47" BorderThickness="1" CornerRadius="12" Padding="10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="HistoryListPanel"/>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
         </TabItem>
 
         <!-- ================= 运行日志 ================= -->

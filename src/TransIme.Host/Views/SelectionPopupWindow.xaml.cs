@@ -13,6 +13,7 @@ public partial class SelectionPopupWindow : Window
 {
     private readonly DispatcherTimer _outsideClickTimer;
     private readonly Func<bool>? _enableReplaceAccessor;
+    private readonly Func<bool>? _autoSpeakAccessor;
     private bool _nonActivatingApplied;
     private string _latestTranslation = string.Empty;
     private string _latestReplaceText = string.Empty;
@@ -22,12 +23,13 @@ public partial class SelectionPopupWindow : Window
     private DateTime _shownUtc;
     private bool _wasMouseDown;
 
-    public event Action<bool>? PopupVisibilityChanged;
+    public event Action<bool, bool>? PopupVisibilityChanged;
 
-    public SelectionPopupWindow(Func<bool>? enableReplaceAccessor = null)
+    public SelectionPopupWindow(Func<bool>? enableReplaceAccessor = null, Func<bool>? autoSpeakAccessor = null)
     {
         InitializeComponent();
         _enableReplaceAccessor = enableReplaceAccessor;
+        _autoSpeakAccessor = autoSpeakAccessor;
         _outsideClickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _outsideClickTimer.Tick += CheckOutsideClick;
 
@@ -78,8 +80,19 @@ public partial class SelectionPopupWindow : Window
         if (IsVisible)
         {
             Hide();
-            PopupVisibilityChanged?.Invoke(false);
+            PopupVisibilityChanged?.Invoke(false, false);
         }
+    }
+
+    public async void TriggerReplaceFromKeyboard()
+    {
+        if (!IsVisible || ReplaceButton.Visibility != Visibility.Visible || string.IsNullOrEmpty(_latestReplaceText))
+        {
+            return;
+        }
+        string text = _latestReplaceText;
+        DismissPopup();
+        await SelectionTextCapturer.ReplaceSelectionWithTextAsync(text);
     }
 
     private void ApplyNoActivate()
@@ -162,7 +175,12 @@ public partial class SelectionPopupWindow : Window
         bool canReplace = result.Success && method != CaptureMethod.None && (_enableReplaceAccessor?.Invoke() ?? true);
         ReplaceButton.Visibility = canReplace ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.Visibility = result.Success ? Visibility.Visible : Visibility.Collapsed;
-        ShowAt(anchorX, anchorY);
+        ShowAt(anchorX, anchorY, canReplace);
+
+        if (result.Success && result.Engine == SelectionSourceEngine.LocalEcdict && (_autoSpeakAccessor?.Invoke() ?? false))
+        {
+            SpeakText(_latestSpeakText);
+        }
     }
 
     public void ShowCaptureError(string message, int anchorX, int anchorY)
@@ -181,7 +199,7 @@ public partial class SelectionPopupWindow : Window
         ShowAt(anchorX, anchorY);
     }
 
-    private void ShowAt(int anchorX, int anchorY)
+    private void ShowAt(int anchorX, int anchorY, bool canReplace = false)
     {
         _lastAnchorX = anchorX;
         _lastAnchorY = anchorY;
@@ -192,15 +210,19 @@ public partial class SelectionPopupWindow : Window
         {
             Show();
             ApplyNoActivate();
-            PopupVisibilityChanged?.Invoke(true);
         }
+        PopupVisibilityChanged?.Invoke(true, canReplace);
         Win32WindowHelper.PositionNearCaret(this, anchorX, anchorY, 18);
         _outsideClickTimer.Start();
     }
 
     private void SpeakButton_Click(object sender, RoutedEventArgs e)
     {
-        string text = _latestSpeakText;
+        SpeakText(_latestSpeakText);
+    }
+
+    public static void SpeakText(string text)
+    {
         if (string.IsNullOrWhiteSpace(text)) return;
         string toSpeak = text.Length > 200 ? text[..200] : text;
 

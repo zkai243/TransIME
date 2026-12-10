@@ -16,15 +16,18 @@ public sealed class GlobalHotkeyManager : IDisposable
     private const uint MOD_NOREPEAT = 0x4000;
     private const uint VK_T = 0x54;
     private const uint VK_ESCAPE = 0x1B;
+    private const uint VK_RETURN = 0x0D;
 
     private const int HotkeyIdPrimary = 0x5451;
     private const int HotkeyIdSecondary = 0x5452;
     private const int HotkeyIdEscape = 0x5453;
+    private const int HotkeyIdEnter = 0x5454;
 
     private HwndSource? _hwndSource;
     private bool _primaryRegistered;
     private bool _secondaryRegistered;
     private bool _escapeRegistered;
+    private bool _enterRegistered;
     private uint _primaryMods = MOD_CONTROL | MOD_SHIFT;
     private uint _primaryVk = 0x44; // 'D'
 
@@ -32,6 +35,7 @@ public sealed class GlobalHotkeyManager : IDisposable
     public int LastWin32Error { get; private set; }
     public event Action<uint>? HotkeyPressed;
     public event Action? EscapePressed;
+    public event Action? EnterPressed;
 
     public string DisplayGesture
     {
@@ -99,7 +103,7 @@ public sealed class GlobalHotkeyManager : IDisposable
         return IsRegistered;
     }
 
-    public void SetEscapeHotkeyActive(bool active)
+    public void SetPopupHotkeysActive(bool active, bool enableEnterReplace)
     {
         if (_hwndSource == null || _hwndSource.Handle == IntPtr.Zero) return;
 
@@ -112,6 +116,17 @@ public sealed class GlobalHotkeyManager : IDisposable
             UnregisterHotKey(_hwndSource.Handle, HotkeyIdEscape);
             _escapeRegistered = false;
         }
+
+        bool wantEnter = active && enableEnterReplace;
+        if (wantEnter && !_enterRegistered)
+        {
+            _enterRegistered = RegisterHotKey(_hwndSource.Handle, HotkeyIdEnter, MOD_NOREPEAT, VK_RETURN);
+        }
+        else if (!wantEnter && _enterRegistered)
+        {
+            UnregisterHotKey(_hwndSource.Handle, HotkeyIdEnter);
+            _enterRegistered = false;
+        }
     }
 
     public void Unregister()
@@ -121,10 +136,12 @@ public sealed class GlobalHotkeyManager : IDisposable
             if (_primaryRegistered) UnregisterHotKey(_hwndSource.Handle, HotkeyIdPrimary);
             if (_secondaryRegistered) UnregisterHotKey(_hwndSource.Handle, HotkeyIdSecondary);
             if (_escapeRegistered) UnregisterHotKey(_hwndSource.Handle, HotkeyIdEscape);
+            if (_enterRegistered) UnregisterHotKey(_hwndSource.Handle, HotkeyIdEnter);
         }
         _primaryRegistered = false;
         _secondaryRegistered = false;
         _escapeRegistered = false;
+        _enterRegistered = false;
 
         if (_hwndSource != null)
         {
@@ -153,6 +170,11 @@ public sealed class GlobalHotkeyManager : IDisposable
             {
                 handled = true;
                 EscapePressed?.Invoke();
+            }
+            else if (id == HotkeyIdEnter)
+            {
+                handled = true;
+                EnterPressed?.Invoke();
             }
         }
         return IntPtr.Zero;

@@ -55,6 +55,9 @@ public sealed class InputSessionStateMachine : IDisposable
     private readonly ITranslationProvider _translator;
     private readonly Func<AppSettings>? _settingsAccessor;
     private readonly EcdictLocalDictionary? _ecdict;
+    private readonly Func<ulong, string?>? _processNameResolver;
+    private readonly Dictionary<string, bool> _perAppEnglishMode = new(StringComparer.OrdinalIgnoreCase);
+    private string? _lastAppProcessName;
 
     private SessionPhase _phase = SessionPhase.Idle;
     private bool _isEnglishDirectMode;
@@ -90,6 +93,7 @@ public sealed class InputSessionStateMachine : IDisposable
     public event Action<TranslationSessionSnapshot>? SnapshotChanged;
     public event Action<bool, int, int, int>? ModeToggled;
     public event Action<string, string, string, int, int, int>? StatusToastRequested;
+    public event Action<string, string, TranslationDirection, bool>? TranslationCommitted;
     public event Action<string>? LogEvent;
 
     public bool IsEnglishDirectMode
@@ -125,12 +129,14 @@ public sealed class InputSessionStateMachine : IDisposable
         IChineseInputEngine inputEngine,
         ITranslationProvider translator,
         Func<AppSettings>? settingsAccessor = null,
-        EcdictLocalDictionary? ecdict = null)
+        EcdictLocalDictionary? ecdict = null,
+        Func<ulong, string?>? processNameResolver = null)
     {
         _inputEngine = inputEngine;
         _translator = translator;
         _settingsAccessor = settingsAccessor;
         _ecdict = ecdict;
+        _processNameResolver = processNameResolver;
     }
 
     private bool MatchesDirectChineseShortcut(TsfRequest req)
@@ -213,6 +219,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private HostReply ToggleEnglishModeLocked(long contextVersion)
     {
         _isEnglishDirectMode = !_isEnglishDirectMode;
+        RememberAppModeLocked(_currentHwnd, _isEnglishDirectMode);
         LogLocked($"Switched input mode -> {(_isEnglishDirectMode ? "English Direct" : "Chinese->English")}");
 
         if (_isEnglishDirectMode)
@@ -274,11 +281,16 @@ public sealed class InputSessionStateMachine : IDisposable
                      _activeRequestId != _lastCommittedRequestId &&
                      IsBoundContextMatchLocked(_currentContextVersion, _currentHwnd))
             {
+                string src = _chineseDraft;
+                string commitText = FormatCommitTextLocked(_englishPreview);
+                var dir = _activeDirection;
+                bool isWord = !string.IsNullOrEmpty(_dictionaryHint);
                 _lastCommittedRequestId = _activeRequestId;
-                _pendingCommit = new PendingCommitItem(_activeRequestId, _currentContextVersion, _currentHwnd, _englishPreview);
-                LogLocked($"Queued UI commit req#{_activeRequestId} ctx=v{_currentContextVersion} len={_englishPreview.Length}");
+                _pendingCommit = new PendingCommitItem(_activeRequestId, _currentContextVersion, _currentHwnd, commitText);
+                LogLocked($"Queued UI commit req#{_activeRequestId} ctx=v{_currentContextVersion} len={commitText.Length}");
                 ResetSessionToIdleLocked();
                 snapshot = CreateSnapshotLocked();
+                TranslationCommitted?.Invoke(src, commitText, dir, isWord);
             }
         }
 
@@ -436,6 +448,26 @@ public sealed class InputSessionStateMachine : IDisposable
             _currentHwnd = req.Hwnd;
             _pendingCommit = null;
 
+            if (req.Hwnd != 0 && (_settingsAccessor?.Invoke().EnablePerAppModeMemory ?? true) && _processNameResolver != null)
+            {
+                string? appName = _processNameResolver(req.Hwnd);
+                if (!string.IsNullOrEmpty(appName) &&
+                    !string.Equals(appName, _lastAppProcessName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!string.IsNullOrEmpty(_lastAppProcessName))
+                    {
+                        _perAppEnglishMode[_lastAppProcessName] = _isEnglishDirectMode;
+                    }
+                    _lastAppProcessName = appName;
+                    if (_perAppEnglishMode.TryGetValue(appName, out bool rememberedMode) &&
+                        rememberedMode != _isEnglishDirectMode)
+                    {
+                        _isEnglishDirectMode = rememberedMode;
+                        LogLocked($"Auto-restored mode for '{appName}' -> {(_isEnglishDirectMode ? "English Direct" : "Chinese")}");
+                    }
+                }
+            }
+
             if ((_phase == SessionPhase.Translating || _phase == SessionPhase.PreviewReady) &&
                 !IsBoundContextMatchLocked(req.ContextVersion, req.Hwnd))
             {
@@ -456,6 +488,23 @@ public sealed class InputSessionStateMachine : IDisposable
             EatKey = false,
             SessionActive = IsSessionActive()
         };
+    }
+
+    private void RememberAppModeLocked(ulong hwnd, bool isEnglishMode)
+    {
+        if (!(_settingsAccessor?.Invoke().EnablePerAppModeMemory ?? true) || _processNameResolver == null) return;
+        string? appName = hwnd != 0 ? _processNameResolver(hwnd) : _lastAppProcessName;
+        if (!string.IsNullOrEmpty(appName))
+        {
+            _lastAppProcessName = appName;
+            _perAppEnglishMode[appName] = isEnglishMode;
+        }
+    }
+
+    private string FormatCommitTextLocked(string text)
+    {
+        bool pangu = _settingsAccessor?.Invoke().EnablePanguSpacing ?? false;
+        return pangu ? PanguSpacingHelper.Apply(text) : text;
     }
 
     private HostReply HandleKey(TsfRequest req, bool commitMutation)
@@ -790,10 +839,14 @@ public sealed class InputSessionStateMachine : IDisposable
                 {
                     long reqId = _activeRequestId;
                     long ctxVer = _currentContextVersion;
-                    string textToCommit = _englishPreview;
+                    string src = _chineseDraft;
+                    string textToCommit = FormatCommitTextLocked(_englishPreview);
+                    var dir = _activeDirection;
+                    bool isWord = !string.IsNullOrEmpty(_dictionaryHint);
                     _lastCommittedRequestId = reqId;
                     LogLocked($"Commit confirmed req#{reqId} ctx=v{ctxVer} len={textToCommit.Length}");
                     ResetSessionToIdleLocked();
+                    TranslationCommitted?.Invoke(src, textToCommit, dir, isWord);
                     return new HostReply
                     {
                         EatKey = true,

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -6,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
 using TransIme.Core.Config;
+using TransIme.Core.History;
 using TransIme.Core.InputEngine;
 using TransIme.Core.Ipc;
 using TransIme.Core.Security;
@@ -105,15 +107,30 @@ public partial class App : System.Windows.Application
         _switchableTranslator = new SwitchableTranslationProvider(
             () => _settings, _mockTranslator, _openAiTranslator, _azureTranslator, _localNmtTranslator);
 
-        _stateMachine = new InputSessionStateMachine(_inputEngine, _switchableTranslator, () => _settings, _ecdict);
+        _historyStore = new TranslationHistoryStore();
+
+        _stateMachine = new InputSessionStateMachine(
+            _inputEngine, _switchableTranslator, () => _settings, _ecdict, ResolveProcessName);
+        _stateMachine.TranslationCommitted += (src, dst, dir, isWord) =>
+        {
+            if (_settings.EnableHistoryRecording)
+            {
+                string dirLabel = dir == TranslationDirection.EnToZh ? "EN→ZH" : "ZH→EN";
+                _historyStore.Add(src, dst, dirLabel, _switchableTranslator.ProviderName, isWord);
+            }
+        };
         _pipeServer = new NamedPipeServer(_stateMachine.HandleRequest);
 
         _selectionService = new SelectionTranslationService(_ecdict, _switchableTranslator);
-        _selectionPopup = new SelectionPopupWindow(() => _settings.EnableSelectionReplace);
+        _selectionPopup = new SelectionPopupWindow(
+            () => _settings.EnableSelectionReplace,
+            () => _settings.AutoSpeakSelectionWord);
         _hotkeyManager = new GlobalHotkeyManager();
 
-        _selectionPopup.PopupVisibilityChanged += visible => _hotkeyManager.SetEscapeHotkeyActive(visible);
+        _selectionPopup.PopupVisibilityChanged += (visible, canReplace) =>
+            _hotkeyManager.SetPopupHotkeysActive(visible, canReplace);
         _hotkeyManager.EscapePressed += () => _selectionPopup.DismissPopup();
+        _hotkeyManager.EnterPressed += () => _selectionPopup.TriggerReplaceFromKeyboard();
 
         _floatingWindow = new FloatingPreviewWindow(_stateMachine);
         _controlPanel = new ControlPanelWindow(
@@ -126,6 +143,7 @@ public partial class App : System.Windows.Application
             _inputEngine,
             _settingsStore,
             _secretStore,
+            _historyStore,
             _settings,
             _pipeServer.PipeName);
         MainWindow = _controlPanel;
@@ -287,8 +305,28 @@ public partial class App : System.Windows.Application
         UpdateDynamicTrayIcon();
     }
 
+    private TranslationHistoryStore? _historyStore;
     private string _lastTrayModeKey = string.Empty;
     private Icon? _dynamicTrayIcon;
+
+    private static string? ResolveProcessName(ulong hwndValue)
+    {
+        if (hwndValue == 0) return null;
+        try
+        {
+            GetWindowThreadProcessId(new IntPtr((long)hwndValue), out uint pid);
+            if (pid == 0) return null;
+            using var proc = Process.GetProcessById((int)pid);
+            return proc.ProcessName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     private void UpdateDynamicTrayIcon()
     {
@@ -419,6 +457,12 @@ public partial class App : System.Windows.Application
             if (!ct.IsCancellationRequested)
             {
                 _selectionPopup.ShowResult(result, capture.Method, capture.AnchorX, capture.AnchorY);
+                if (result.Success && _settings.EnableHistoryRecording)
+                {
+                    string dir = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn ? "ZH→EN" : "EN→ZH";
+                    bool isWord = result.Engine == SelectionSourceEngine.LocalEcdict;
+                    _historyStore?.Add(result.SourceEnglish, result.ChineseResult, dir, result.Engine.ToString(), isWord);
+                }
                 Log($"Selection translated via {result.Engine} (success={result.Success})");
             }
         }

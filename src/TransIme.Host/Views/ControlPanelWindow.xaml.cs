@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using TransIme.Core.Config;
+using TransIme.Core.History;
 using TransIme.Core.InputEngine;
 using TransIme.Core.Security;
 using TransIme.Core.Selection;
@@ -26,6 +27,7 @@ public partial class ControlPanelWindow : Window
     private readonly IChineseInputEngine _inputEngine;
     private readonly SettingsStore _settingsStore;
     private readonly DpapiSecretStore _secretStore;
+    private readonly TranslationHistoryStore _historyStore;
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
@@ -41,10 +43,12 @@ public partial class ControlPanelWindow : Window
         IChineseInputEngine inputEngine,
         SettingsStore settingsStore,
         DpapiSecretStore secretStore,
+        TranslationHistoryStore historyStore,
         AppSettings settings,
         string pipeName)
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => Win32WindowHelper.ApplyDarkTitleBar(this);
         _mockProvider = mockProvider;
         _openAiProvider = openAiProvider;
         _azureProvider = azureProvider;
@@ -54,7 +58,9 @@ public partial class ControlPanelWindow : Window
         _inputEngine = inputEngine;
         _settingsStore = settingsStore;
         _secretStore = secretStore;
+        _historyStore = historyStore;
         _settings = settings;
+        _historyStore.HistoryChanged += () => Dispatcher.BeginInvoke(RefreshHistoryList);
 
         InitHotkeySelectors();
 
@@ -103,11 +109,16 @@ public partial class ControlPanelWindow : Window
         ToneTechRadio.IsChecked = _settings.Tone == TranslationTone.TechnicalDocs;
         GlossaryTextBox.Text = _settings.GlossaryText;
         OfflineWarmupCheckBox.IsChecked = _settings.EnableOfflineWarmup;
+        PerAppModeMemoryCheckBox.IsChecked = _settings.EnablePerAppModeMemory;
+        PanguSpacingCheckBox.IsChecked = _settings.EnablePanguSpacing;
+        AutoSpeakWordCheckBox.IsChecked = _settings.AutoSpeakSelectionWord;
+        EnableHistoryCheckBox.IsChecked = _settings.EnableHistoryRecording;
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
         SelectCurrentHotkeyInCombos();
         UpdateKeyStatusText();
+        RefreshHistoryList();
     }
 
     private void InitHotkeySelectors()
@@ -380,13 +391,142 @@ public partial class ControlPanelWindow : Window
         _settings.EnableSelectionReplace = EnableSelectionReplaceCheckBox.IsChecked == true;
         _settings.ShowEcdictInSingleWordTranslate = SingleWordWithEcdictRadio.IsChecked == true;
         _settings.EnableOfflineWarmup = OfflineWarmupCheckBox.IsChecked == true;
+        _settings.EnablePerAppModeMemory = PerAppModeMemoryCheckBox.IsChecked == true;
+        _settings.EnablePanguSpacing = PanguSpacingCheckBox.IsChecked == true;
+        _settings.AutoSpeakSelectionWord = AutoSpeakWordCheckBox.IsChecked == true;
+        _settings.EnableHistoryRecording = EnableHistoryCheckBox.IsChecked == true;
         if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
         else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
         else if (ToneTechRadio.IsChecked == true) _settings.Tone = TranslationTone.TechnicalDocs;
         else _settings.Tone = TranslationTone.Standard;
 
         _settingsStore.Save(_settings);
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translation behavior: EnToZhInput={_settings.EnableEnToZhInputMode}, SelectionReplace={_settings.EnableSelectionReplace}, SingleWordEcdict={_settings.ShowEcdictInSingleWordTranslate}, Tone={_settings.Tone}, Warmup={_settings.EnableOfflineWarmup}");
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated settings: EnToZh={_settings.EnableEnToZhInputMode}, Replace={_settings.EnableSelectionReplace}, Tone={_settings.Tone}, PerApp={_settings.EnablePerAppModeMemory}, Pangu={_settings.EnablePanguSpacing}");
+    }
+
+    private void ApplyLlmPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string tag) return;
+        string[] parts = tag.Split('|', 2);
+        if (parts.Length != 2) return;
+
+        BaseUrlBox.Text = parts[0];
+        ModelNameBox.Text = parts[1];
+        _settings.ApiBaseUrl = parts[0];
+        _settings.ModelName = parts[1];
+        _settingsStore.Save(_settings);
+        UpdateBackendStatusText();
+        CloudTestResultText.Text = $"已应用 {btn.Content} 预设（{parts[1]}），填写 API Key 后点击「保存配置」或「测试连接」即可。";
+    }
+
+    private void RefreshHistoryList()
+    {
+        HistoryListPanel.Children.Clear();
+        var items = _historyStore.GetAll();
+        if (items.Count == 0)
+        {
+            HistoryListPanel.Children.Add(new TextBlock
+            {
+                Text = "暂无翻译或查词记录。使用 Tab 翻译或 Ctrl+Shift+D 划词后，记录会自动显示在这里。",
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B)),
+                Margin = new Thickness(12, 16, 12, 16),
+                FontSize = 12.5
+            });
+            return;
+        }
+
+        foreach (var entry in items)
+        {
+            var card = new Border
+            {
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x17, 0x2A)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x2E, 0x4A)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+
+            var dock = new DockPanel();
+            var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(actions, Dock.Right);
+
+            string speakText = entry.Direction == "ZH→EN" ? entry.Translation : entry.Source;
+            var speakBtn = new System.Windows.Controls.Button
+            {
+                Content = "🔊",
+                ToolTip = "朗读英文",
+                Padding = new Thickness(7, 3, 7, 3),
+                Margin = new Thickness(6, 0, 0, 0),
+                Style = (Style)FindResource("SecondaryButton")
+            };
+            speakBtn.Click += (_, _) => SelectionPopupWindow.SpeakText(speakText);
+            actions.Children.Add(speakBtn);
+
+            var copyBtn = new System.Windows.Controls.Button
+            {
+                Content = "复制",
+                Padding = new Thickness(9, 3, 9, 3),
+                Margin = new Thickness(6, 0, 0, 0),
+                Style = (Style)FindResource("SecondaryButton")
+            };
+            copyBtn.Click += (_, _) =>
+            {
+                try { System.Windows.Clipboard.SetText(entry.Translation); } catch { }
+            };
+            actions.Children.Add(copyBtn);
+            dock.Children.Add(actions);
+
+            var content = new StackPanel();
+            string header = $"{entry.TimestampUtc.ToLocalTime():MM-dd HH:mm}  ·  {entry.Direction}  ·  {(entry.IsWord ? "单词" : "句子")}";
+            content.Children.Add(new TextBlock
+            {
+                Text = header,
+                FontSize = 11,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0xBD, 0xF8))
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = entry.Source,
+                FontSize = 13,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCB, 0xD5, 0xE1)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 2)
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = entry.Translation,
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0xFA, 0xFC)),
+                TextWrapping = TextWrapping.Wrap
+            });
+
+            dock.Children.Add(content);
+            card.Child = dock;
+            HistoryListPanel.Children.Add(card);
+        }
+    }
+
+    private void ExportHistory_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "导出翻译历史与生词本",
+            Filter = "CSV 表格 (*.csv)|*.csv",
+            FileName = $"TransIME-History-{DateTime.Now:yyyyMMdd}.csv"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _historyStore.ExportCsv(dlg.FileName);
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Exported translation history to {dlg.FileName}");
+        }
+    }
+
+    private void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        _historyStore.Clear();
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Cleared local translation history.");
     }
 
     private void SaveGlossary_Click(object sender, RoutedEventArgs e)

@@ -39,8 +39,8 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
     }
 
     /// <summary>
-    /// Silently pre-warms the Python CTranslate2 worker in the background so the first Tab press
-    /// responds in ~60 ms instead of waiting for cold model loading.
+    /// Silently pre-warms BOTH zh_en and en_zh CTranslate2 models in the background so the first
+    /// Tab translation in either direction responds in ~60 ms instead of cold loading.
     /// </summary>
     public async Task WarmupAsync(CancellationToken cancellationToken = default)
     {
@@ -48,6 +48,7 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
         try
         {
             await TranslateAsync(new TranslationRequest(-1, "你好", 0, TranslationDirection.ZhToEn), cancellationToken);
+            await TranslateAsync(new TranslationRequest(-2, "hello", 0, TranslationDirection.EnToZh), cancellationToken);
         }
         catch { }
     }

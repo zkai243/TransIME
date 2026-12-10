@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using TransIme.Core.Config;
+using TransIme.Core.History;
 using TransIme.Core.InputEngine;
 using TransIme.Core.Ipc;
 using TransIme.Core.Protocol;
@@ -49,6 +50,7 @@ internal static class Program
             ("23. MainlandImePolish_ShiftUpper_DigitHalfWidthPunct_CtrlPeriod_ArrowSelect_DraftMode", TestMainlandImePolishAsync),
             ("24. EnToZhInputMode_AutoDetect_AndSingleWordEcdictToggle", TestEnToZhInputAndEcdictToggleAsync),
             ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync),
+            ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync),
         };
 
         int passed = 0;
@@ -976,5 +978,61 @@ internal static class Program
         string rawLlm = "<think>Let me translate this carefully...</think>\n\"Hello, world!\"";
         string cleaned = GlossaryHelper.CleanLlmOutput(rawLlm);
         Require(cleaned == "Hello, world!", $"Expected 'Hello, world!', got '{cleaned}'");
+    }
+
+    private static Task TestV050FeaturesAsync()
+    {
+        // 1. Pangu spacing
+        Require(PanguSpacingHelper.Apply("使用TransIME输入法v0.5") == "使用 TransIME 输入法 v0.5",
+            $"Unexpected Pangu spacing: '{PanguSpacingHelper.Apply("使用TransIME输入法v0.5")}'");
+
+        // 2. Per-app input mode memory
+        var mock = new MockTranslationProvider();
+        var settings = new AppSettings { EnablePerAppModeMemory = true };
+        string? Resolver(ulong hwnd) => hwnd switch { 1001 => "windowsterminal", 2002 => "wechat", _ => null };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings, null, Resolver);
+
+        // Focus terminal -> switch to English direct mode
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 1, Hwnd = 1001, Reason = "focus" });
+        sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 1, Hwnd = 1001 });
+        Require(sm.IsEnglishDirectMode, "Expected English direct mode in terminal");
+
+        // Switch to WeChat -> toggle back to Chinese
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 2002, Reason = "focus" });
+        sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 2, Hwnd = 2002 });
+        Require(!sm.IsEnglishDirectMode, "Expected Chinese mode in WeChat");
+
+        // Switch back to terminal -> should auto-restore English direct mode!
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 3, Hwnd = 1001, Reason = "focus" });
+        Require(sm.IsEnglishDirectMode, "Expected auto-restored English mode when returning to terminal");
+
+        // Switch back to WeChat -> should auto-restore Chinese mode!
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 4, Hwnd = 2002, Reason = "focus" });
+        Require(!sm.IsEnglishDirectMode, "Expected auto-restored Chinese mode when returning to WeChat");
+
+        // 3. TranslationHistoryStore persistence & CSV export
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeHistoryTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new TranslationHistoryStore(tempDir);
+            store.Add("algorithm", "算法", "EN→ZH", "ECDICT", isWord: true);
+            store.Add("algorithm", "算法", "EN→ZH", "ECDICT", isWord: true); // duplicate ignored
+            store.Add("你好世界", "Hello, world.", "ZH→EN", "LocalNmt", isWord: false);
+            Require(store.GetAll().Count == 2, $"Expected 2 deduplicated history entries, got {store.GetAll().Count}");
+
+            var reloaded = new TranslationHistoryStore(tempDir);
+            Require(reloaded.GetAll().Count == 2 && reloaded.GetAll()[0].Source == "你好世界", "History persistence failed");
+
+            string csvOut = Path.Combine(tempDir, "export.csv");
+            reloaded.ExportCsv(csvOut);
+            string csvText = File.ReadAllText(csvOut);
+            Require(csvText.Contains("algorithm") && csvText.Contains("Hello, world."), "CSV export missing entries");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+
+        return Task.CompletedTask;
     }
 }

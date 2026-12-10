@@ -78,7 +78,7 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="ReplaceButton"
-                            Content="替换为译文"
+                            Content="替换 (Enter)"
                             Focusable="False"
                             Padding="10,4"
                             Margin="0,0,6,0"
