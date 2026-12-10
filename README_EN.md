@@ -1,6 +1,6 @@
 # TransIME — Windows Bidirectional Chinese–English Translation IME & Selection Lookup
 
-> **Version: `v0.3.1` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
+> **Version: `v0.4.0` · MIT License · Offline Local NMT & Cloud LLM Bidirectional Translation**
 >
 > **[中文](README.md) | English**
 
@@ -44,7 +44,7 @@ TransIME uses a **dual-process isolated architecture** that decouples the lightw
 | `EN → ZH` Input Mode | `Ctrl + Shift + Q` (toggleable in Settings) | Type English directly in the draft box, press `Tab` to preview Chinese, then `Space` to commit; single words support toggling **ECDICT dictionary view** vs. **direct concise translation** |
 | Confirm & Commit Translation | `Space` (or `Enter`) | Verifies window handle & context version, then commits translated text once at the caret |
 | Cancel Preview / Clear Draft | `Esc` | First `Esc` cancels preview while preserving source draft (edit, retranslate, or `Shift + Enter` to commit raw text); second `Esc` clears draft |
-| Global English Selection Lookup & Replace | `Ctrl + Shift + D` (customizable) / `Ctrl + Alt + T` | Single words resolve locally via ECDICT; sentences use the active `EN → ZH` backend; supports one-click **Replace Selection** (toggleable in Settings) |
+| Global Bidirectional Selection Lookup, Replace & TTS | `Ctrl + Shift + D` (customizable) / `Ctrl + Alt + T` | Auto-detects English (`EN → ZH` / ECDICT) or Chinese (`ZH → EN`) selections; supports one-click **Replace Selection** and offline `🔊` pronunciation |
 
 ---
 
@@ -58,10 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. Package slimmed portable release & ZIP (release/TransIME-v0.3.1-win-x64.zip)
+# 3. Package slimmed portable release & ZIP (release/TransIME-v0.4.0-win-x64.zip)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.3.1-win-x64.exe)
+# 4. Build Inno Setup 6 single-file installer (release/TransIME-Setup-v0.4.0-win-x64.exe)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

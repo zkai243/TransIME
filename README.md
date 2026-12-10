@@ -1,6 +1,6 @@
 # TransIME — Windows 中文整句译英输入法与英汉划词工具
 
-> **版本：`v0.3.1` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
+> **版本：`v0.4.0` · MIT 开源协议 · 支持纯本地离线 NMT 与云端大模型双向翻译**
 >
 > **中文 | [English](README_EN.md)**
 
@@ -44,7 +44,7 @@ TransIME 采用 **双进程安全隔离架构**，将注入目标应用的 Windo
 | 英译中输入模式 | `Ctrl + Shift + Q`（可在设置开关） | 直接输入英文句子，按 `Tab` 译为中文后按空格上屏；单词支持切换「附带 ECDICT 词典」或「仅简洁直译」 |
 | 确认译文上屏 | `Space`（`Enter` 亦可） | 校验窗口句柄与上下文版本后，将译文一次性写入光标处 |
 | 取消预览 / 清空 | `Esc` | 预览时首次取消并保留原文草稿（可继续编辑、重译或 `Shift + Enter` 原样上屏）；再次清空 |
-| 英文划词译中 & 替换 | `Ctrl + Shift + D`（可自定义） / `Ctrl + Alt + T` | 单词走本地 ECDICT，长句走当前英译中通道；支持「替换为译文」一键原地替换（可在设置开关） |
+| 双向划词翻译 & 替换 & 发音 | `Ctrl + Shift + D`（可自定义） / `Ctrl + Alt + T` | 自动识别中英文选区（英→中 / 中→英），支持「替换为译文」一键原地替换与 `🔊` 离线发音 |
 
 ---
 
@@ -58,10 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.3.1-win-x64.zip）
+# 3. 构建精简绿色便携版与 ZIP 压缩包（release/TransIME-v0.4.0-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.3.1-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（release/TransIME-Setup-v0.4.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

@@ -38,6 +38,20 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
         _modelsRootDir = Path.Combine(_appBaseDir, "nmt-models");
     }
 
+    /// <summary>
+    /// Silently pre-warms the Python CTranslate2 worker in the background so the first Tab press
+    /// responds in ~60 ms instead of waiting for cold model loading.
+    /// </summary>
+    public async Task WarmupAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsModelAvailable || _disposed) return;
+        try
+        {
+            await TranslateAsync(new TranslationRequest(-1, "你好", 0, TranslationDirection.ZhToEn), cancellationToken);
+        }
+        catch { }
+    }
+
     public async Task<TranslationResult> TranslateAsync(
         TranslationRequest request,
         CancellationToken cancellationToken)

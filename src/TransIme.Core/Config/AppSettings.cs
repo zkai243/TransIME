@@ -10,6 +10,14 @@ public enum TranslationBackendKind
     LocalNmt
 }
 
+public enum TranslationTone
+{
+    Standard,
+    FormalEmail,
+    CasualChat,
+    TechnicalDocs
+}
+
 public sealed class AppSettings
 {
     public TranslationBackendKind Backend { get; set; } = TranslationBackendKind.LocalNmt;
@@ -28,9 +36,12 @@ public sealed class AppSettings
     public uint TranslateVk { get; set; } = 0x09;                // VK_TAB
     public uint DirectChineseModifiers { get; set; } = 0x0004;   // MOD_SHIFT (4)
     public uint DirectChineseVk { get; set; } = 0x0D;            // VK_RETURN (Shift + Enter)
-    public bool EnableEnToZhInputMode { get; set; } = true;      // Scheme A: Ctrl+Shift+C En->Zh input mode + auto-detect
+    public bool EnableEnToZhInputMode { get; set; } = true;      // Scheme A: Ctrl+Shift+Q En->Zh input mode + auto-detect
     public bool EnableSelectionReplace { get; set; } = true;     // Scheme B: one-click replace in selection popup
     public bool ShowEcdictInSingleWordTranslate { get; set; } = true; // Single-word En->Zh: show ECDICT dictionary + concise commit
+    public TranslationTone Tone { get; set; } = TranslationTone.Standard;
+    public string GlossaryText { get; set; } = string.Empty;
+    public bool EnableOfflineWarmup { get; set; } = true;
     public bool EnableClipboardFallback { get; set; } = true;
 }
 

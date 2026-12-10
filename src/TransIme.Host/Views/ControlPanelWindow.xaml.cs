@@ -97,6 +97,12 @@ public partial class ControlPanelWindow : Window
         EnableSelectionReplaceCheckBox.IsChecked = _settings.EnableSelectionReplace;
         SingleWordWithEcdictRadio.IsChecked = _settings.ShowEcdictInSingleWordTranslate;
         SingleWordDirectRadio.IsChecked = !_settings.ShowEcdictInSingleWordTranslate;
+        ToneStandardRadio.IsChecked = _settings.Tone == TranslationTone.Standard;
+        ToneFormalRadio.IsChecked = _settings.Tone == TranslationTone.FormalEmail;
+        ToneCasualRadio.IsChecked = _settings.Tone == TranslationTone.CasualChat;
+        ToneTechRadio.IsChecked = _settings.Tone == TranslationTone.TechnicalDocs;
+        GlossaryTextBox.Text = _settings.GlossaryText;
+        OfflineWarmupCheckBox.IsChecked = _settings.EnableOfflineWarmup;
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -373,8 +379,25 @@ public partial class ControlPanelWindow : Window
         _settings.EnableEnToZhInputMode = EnableEnToZhInputModeCheckBox.IsChecked == true;
         _settings.EnableSelectionReplace = EnableSelectionReplaceCheckBox.IsChecked == true;
         _settings.ShowEcdictInSingleWordTranslate = SingleWordWithEcdictRadio.IsChecked == true;
+        _settings.EnableOfflineWarmup = OfflineWarmupCheckBox.IsChecked == true;
+        if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
+        else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
+        else if (ToneTechRadio.IsChecked == true) _settings.Tone = TranslationTone.TechnicalDocs;
+        else _settings.Tone = TranslationTone.Standard;
+
         _settingsStore.Save(_settings);
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translation behavior: EnToZhInput={_settings.EnableEnToZhInputMode}, SelectionReplace={_settings.EnableSelectionReplace}, SingleWordEcdict={_settings.ShowEcdictInSingleWordTranslate}");
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translation behavior: EnToZhInput={_settings.EnableEnToZhInputMode}, SelectionReplace={_settings.EnableSelectionReplace}, SingleWordEcdict={_settings.ShowEcdictInSingleWordTranslate}, Tone={_settings.Tone}, Warmup={_settings.EnableOfflineWarmup}");
+    }
+
+    private void SaveGlossary_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.GlossaryText = GlossaryTextBox.Text.Trim();
+        _settingsStore.Save(_settings);
+        int count = GlossaryHelper.Parse(_settings.GlossaryText).Count;
+        GlossaryStatusText.Text = count > 0
+            ? $"已保存并立即生效：共 {count} 条术语规则"
+            : "已清空术语表";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Saved glossary ({count} entries).");
     }
 
     private async void TestSelectionLookup_Click(object sender, RoutedEventArgs e)

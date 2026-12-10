@@ -1,5 +1,8 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
 using TransIme.Core.Config;
@@ -143,17 +146,29 @@ public partial class App : System.Windows.Application
 
         _stateMachine.SnapshotChanged += snapshot =>
         {
-            Dispatcher.BeginInvoke(() => _floatingWindow.ApplySnapshot(snapshot));
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _floatingWindow.ApplySnapshot(snapshot);
+                UpdateDynamicTrayIcon();
+            });
         };
 
         _stateMachine.ModeToggled += (isEnglish, cx, cy, ch) =>
         {
-            Dispatcher.BeginInvoke(() => _floatingWindow.ShowModeToast(isEnglish, cx, cy, ch));
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _floatingWindow.ShowModeToast(isEnglish, cx, cy, ch);
+                UpdateDynamicTrayIcon();
+            });
         };
 
         _stateMachine.StatusToastRequested += (title, badge, detail, cx, cy, ch) =>
         {
-            Dispatcher.BeginInvoke(() => _floatingWindow.ShowStatusToast(title, badge, detail, cx, cy, ch));
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                _floatingWindow.ShowStatusToast(title, badge, detail, cx, cy, ch);
+                UpdateDynamicTrayIcon();
+            });
         };
 
         _stateMachine.LogEvent += Log;
@@ -187,15 +202,23 @@ public partial class App : System.Windows.Application
         }
 
         // Load ECDICT local dictionary asynchronously
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
             string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
             int count = _ecdict.LoadFromCsv(csvPath);
-            Dispatcher.BeginInvoke(() =>
+            _ = Dispatcher.BeginInvoke(() =>
             {
                 _controlPanel.UpdateDictionaryStatus(count);
                 Log($"Loaded ECDICT local dictionary ({count:N0} entries)");
             });
+
+            // Silently pre-warm offline NMT worker so first Tab translation responds in ~60ms
+            if (_settings.Backend == TranslationBackendKind.LocalNmt && _settings.EnableOfflineWarmup && _localNmtTranslator != null)
+            {
+                await Task.Delay(2500);
+                await _localNmtTranslator.WarmupAsync();
+                Log("Pre-warmed local offline NMT worker in background.");
+            }
         });
     }
 
@@ -256,12 +279,87 @@ public partial class App : System.Windows.Application
         _trayIcon = new Forms.NotifyIcon
         {
             Icon = trayIconImage,
-            Text = "TransIME（运行中 · Ctrl+Shift+D / Ctrl+Alt+T 划词翻译）",
+            Text = "TransIME（默认中文 · Ctrl+Shift+D 划词翻译）",
             ContextMenuStrip = menu,
             Visible = true
         };
         _trayIcon.DoubleClick += (_, _) => ShowControlPanel();
+        UpdateDynamicTrayIcon();
     }
+
+    private string _lastTrayModeKey = string.Empty;
+    private Icon? _dynamicTrayIcon;
+
+    private void UpdateDynamicTrayIcon()
+    {
+        if (_trayIcon == null || _stateMachine == null) return;
+
+        string label;
+        Color accent;
+        string tooltip;
+
+        if (_stateMachine.IsEnglishDirectMode)
+        {
+            label = "EN";
+            accent = Color.FromArgb(255, 52, 211, 153); // Emerald
+            tooltip = "TransIME · 英文直出模式（Shift 切回中文）";
+        }
+        else if (_stateMachine.IsEnToZhInputMode)
+        {
+            label = "译";
+            accent = Color.FromArgb(255, 167, 139, 250); // Cyber Violet
+            tooltip = "TransIME · 英译中模式（Ctrl+Shift+Q 退出）";
+        }
+        else if (_stateMachine.IsPersistentDraftMode)
+        {
+            label = "草";
+            accent = Color.FromArgb(255, 251, 191, 36); // Amber
+            tooltip = "TransIME · 整句中译英草稿模式（Ctrl+Shift+E 退出）";
+        }
+        else
+        {
+            label = "中";
+            accent = Color.FromArgb(255, 0, 229, 255); // Neon Cyan
+            tooltip = "TransIME · 默认中文模式（Tab 译英 · Ctrl+Shift+D 划词）";
+        }
+
+        if (_lastTrayModeKey == label) return;
+        _lastTrayModeKey = label;
+
+        try
+        {
+            using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Transparent);
+
+                using var bgBrush = new SolidBrush(Color.FromArgb(255, 10, 18, 36));
+                using var borderPen = new Pen(accent, 2.2f);
+                g.FillRectangle(bgBrush, 2, 2, 28, 28);
+                g.DrawRectangle(borderPen, 2, 2, 27, 27);
+
+                float fontSize = label.Length > 1 ? 13.5f : 18.5f;
+                using var font = new Font("Microsoft YaHei UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+                using var textBrush = new SolidBrush(accent);
+                using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString(label, font, textBrush, new RectangleF(0, 1, 32, 32), sf);
+            }
+
+            IntPtr hIcon = bmp.GetHicon();
+            Icon? oldIcon = _dynamicTrayIcon;
+            _dynamicTrayIcon = (Icon)Icon.FromHandle(hIcon).Clone();
+            DestroyIcon(hIcon);
+            _trayIcon.Icon = _dynamicTrayIcon;
+            _trayIcon.Text = tooltip;
+            oldIcon?.Dispose();
+        }
+        catch { }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private static void ApplyWindowIcon(Window window)
     {

@@ -408,6 +408,27 @@ void TextService::QueryCaretPosition(ITfContext* pic, int& outX, int& outY, int&
         outX = pt.x;
         outY = pt.y;
         outH = (gti.rcCaret.bottom > gti.rcCaret.top) ? (gti.rcCaret.bottom - gti.rcCaret.top) : 24;
+        return;
+    }
+
+    // Smart fallback for custom-drawn / Canvas / Electron / terminal apps that don't expose caret rect:
+    // Anchor near cursor if inside foreground window, otherwise bottom-center of foreground window.
+    HWND fg = GetFocus();
+    if (!fg) fg = GetForegroundWindow();
+    if (fg) {
+        RECT winRc = {};
+        if (GetWindowRect(fg, &winRc) && (winRc.right > winRc.left) && (winRc.bottom > winRc.top)) {
+            POINT curPt = {};
+            if (GetCursorPos(&curPt) && PtInRect(&winRc, curPt)) {
+                outX = curPt.x;
+                outY = curPt.y;
+                outH = 24;
+                return;
+            }
+            outX = winRc.left + (winRc.right - winRc.left) / 2 - 160;
+            outY = winRc.bottom - 140;
+            outH = 24;
+        }
     }
 }
 

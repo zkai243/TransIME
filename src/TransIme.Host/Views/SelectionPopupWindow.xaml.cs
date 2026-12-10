@@ -16,6 +16,7 @@ public partial class SelectionPopupWindow : Window
     private bool _nonActivatingApplied;
     private string _latestTranslation = string.Empty;
     private string _latestReplaceText = string.Empty;
+    private string _latestSpeakText = string.Empty;
     private int _lastAnchorX;
     private int _lastAnchorY;
     private DateTime _shownUtc;
@@ -94,10 +95,12 @@ public partial class SelectionPopupWindow : Window
     {
         _latestTranslation = string.Empty;
         _latestReplaceText = string.Empty;
+        _latestSpeakText = string.Empty;
         SourceText.Text = sourceEnglish.Length > 120 ? sourceEnglish[..120] + "…" : sourceEnglish;
         EngineBadge.Text = "翻译中…";
         PhoneticText.Visibility = Visibility.Collapsed;
-        ResultText.Text = "正在查询中文释义…";
+        SpeakButton.Visibility = Visibility.Collapsed;
+        ResultText.Text = "正在查询译文…";
         MetaText.Text = method == CaptureMethod.UiAutomation ? "取文：UI Automation" : "取文：安全剪贴板回退";
         ReplaceButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
@@ -121,8 +124,17 @@ public partial class SelectionPopupWindow : Window
         {
             SelectionSourceEngine.LocalEcdict => "ECDICT 本地词典",
             SelectionSourceEngine.CloudOrMockEnToZh => "英译中服务",
+            SelectionSourceEngine.CloudOrMockZhToEn => "中译英服务",
             _ => "提示"
         };
+
+        // Offer offline TTS pronunciation for English source or English translated result
+        _latestSpeakText = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn
+            ? (result.Success ? result.ChineseResult : string.Empty)
+            : result.SourceEnglish;
+        SpeakButton.Visibility = result.Success && !string.IsNullOrWhiteSpace(_latestSpeakText)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         if (!string.IsNullOrWhiteSpace(result.Phonetic) || !string.IsNullOrWhiteSpace(result.Tag))
         {
@@ -157,9 +169,11 @@ public partial class SelectionPopupWindow : Window
     {
         _latestTranslation = string.Empty;
         _latestReplaceText = string.Empty;
+        _latestSpeakText = string.Empty;
         SourceText.Text = "划词取文提示";
         EngineBadge.Text = "未取到文本";
         PhoneticText.Visibility = Visibility.Collapsed;
+        SpeakButton.Visibility = Visibility.Collapsed;
         ResultText.Text = message;
         MetaText.Text = "点击「关闭」可退出浮窗";
         ReplaceButton.Visibility = Visibility.Collapsed;
@@ -182,6 +196,28 @@ public partial class SelectionPopupWindow : Window
         }
         Win32WindowHelper.PositionNearCaret(this, anchorX, anchorY, 18);
         _outsideClickTimer.Start();
+    }
+
+    private void SpeakButton_Click(object sender, RoutedEventArgs e)
+    {
+        string text = _latestSpeakText;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        string toSpeak = text.Length > 200 ? text[..200] : text;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Type? sapiType = Type.GetTypeFromProgID("SAPI.SpVoice");
+                if (sapiType != null)
+                {
+                    dynamic? voice = Activator.CreateInstance(sapiType);
+                    // SVSFlagsAsync (1) | SVSFPurgeBeforeSpeak (2) = 3
+                    voice?.Speak(toSpeak, 3);
+                }
+            }
+            catch { }
+        });
     }
 
     private async void ReplaceButton_Click(object sender, RoutedEventArgs e)

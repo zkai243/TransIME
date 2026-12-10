@@ -6,6 +6,7 @@ public enum SelectionSourceEngine
 {
     LocalEcdict,
     CloudOrMockEnToZh,
+    CloudOrMockZhToEn,
     Error
 }
 
@@ -32,6 +33,15 @@ public sealed class SelectionTranslationService
         _translator = translator;
     }
 
+    private static bool ContainsCjk(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c >= 0x4E00 && c <= 0x9FFF) return true;
+        }
+        return false;
+    }
+
     public async Task<SelectionTranslationResult> TranslateSelectionAsync(
         string selectedText,
         CancellationToken cancellationToken)
@@ -41,6 +51,27 @@ public sealed class SelectionTranslationService
         {
             return new SelectionTranslationResult(
                 false, "", "", "", "", SelectionSourceEngine.Error, "未检测到有效选中文本");
+        }
+
+        // 0. Chinese selection -> automatically translate ZH -> EN!
+        if (ContainsCjk(trimmed))
+        {
+            long zhReqId = Interlocked.Increment(ref _nextRequestId);
+            var zhReq = new TranslationRequest(zhReqId, trimmed, ContextVersion: 0, TranslationDirection.ZhToEn);
+            var zhRes = await _translator.TranslateAsync(zhReq, cancellationToken);
+            if (!zhRes.Success)
+            {
+                return new SelectionTranslationResult(
+                    false, trimmed, string.Empty, string.Empty, string.Empty,
+                    SelectionSourceEngine.Error, zhRes.ErrorMessage ?? "中译英失败，请稍后重试");
+            }
+            return new SelectionTranslationResult(
+                Success: true,
+                SourceEnglish: trimmed,
+                ChineseResult: zhRes.TranslatedText,
+                Phonetic: string.Empty,
+                Tag: _translator.ProviderName,
+                Engine: SelectionSourceEngine.CloudOrMockZhToEn);
         }
 
         // 1. Single English word -> prefer local ECDICT dictionary (millisecond lookup, zero network)

@@ -12,14 +12,19 @@
         ResizeMode="NoResize"
         MaxWidth="540"
         MinWidth="260">
-    <Border Background="#F21E2430"
-            BorderBrush="#4C8EDA"
+    <Border Background="#F20B1120"
             BorderThickness="1.5"
-            CornerRadius="10"
+            CornerRadius="12"
             Padding="12,9"
             Margin="6">
+        <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#00E5FF" Offset="0"/>
+                <GradientStop Color="#6366F1" Offset="1"/>
+            </LinearGradientBrush>
+        </Border.BorderBrush>
         <Border.Effect>
-            <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.4" Color="Black"/>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.52" Color="#000000"/>
         </Border.Effect>
         <StackPanel>
             <!-- Header: Pinyin & Phase Badge -->

@@ -36,14 +36,34 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
         _ => _mockProvider.ProviderName
     };
 
-    public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
+    public async Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
     {
-        return _settingsAccessor().Backend switch
+        var settings = _settingsAccessor();
+
+        // For OpenAI-compatible LLMs, glossary is injected directly into the system prompt.
+        // For NMT / Azure / Mock, protect glossary terms with safe placeholder tokens and restore after translation.
+        var glossary = settings.Backend == TranslationBackendKind.OpenAiCompatible
+            ? []
+            : GlossaryHelper.Parse(settings.GlossaryText);
+
+        var (protectedText, tokenMap) = GlossaryHelper.ProtectTerms(request.SourceText, glossary);
+        var effectiveReq = tokenMap.Count > 0
+            ? request with { SourceText = protectedText }
+            : request;
+
+        TranslationResult res = settings.Backend switch
         {
-            TranslationBackendKind.LocalNmt => _localNmtProvider.TranslateAsync(request, cancellationToken),
-            TranslationBackendKind.AzureTranslator => _azureProvider.TranslateAsync(request, cancellationToken),
-            TranslationBackendKind.OpenAiCompatible => _openAiProvider.TranslateAsync(request, cancellationToken),
-            _ => _mockProvider.TranslateAsync(request, cancellationToken)
+            TranslationBackendKind.LocalNmt => await _localNmtProvider.TranslateAsync(effectiveReq, cancellationToken),
+            TranslationBackendKind.AzureTranslator => await _azureProvider.TranslateAsync(effectiveReq, cancellationToken),
+            TranslationBackendKind.OpenAiCompatible => await _openAiProvider.TranslateAsync(effectiveReq, cancellationToken),
+            _ => await _mockProvider.TranslateAsync(effectiveReq, cancellationToken)
         };
+
+        if (res.Success && tokenMap.Count > 0)
+        {
+            res = res with { TranslatedText = GlossaryHelper.RestoreTerms(res.TranslatedText, tokenMap) };
+        }
+
+        return res;
     }
 }

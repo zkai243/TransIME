@@ -48,6 +48,7 @@ internal static class Program
             ("22. UnicodeSurrogatePairBackspace_DeletesCompleteGraphemeWithoutBrokenUtf16", TestUnicodeGraphemeBackspaceAsync),
             ("23. MainlandImePolish_ShiftUpper_DigitHalfWidthPunct_CtrlPeriod_ArrowSelect_DraftMode", TestMainlandImePolishAsync),
             ("24. EnToZhInputMode_AutoDetect_AndSingleWordEcdictToggle", TestEnToZhInputAndEcdictToggleAsync),
+            ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync),
         };
 
         int passed = 0;
@@ -944,5 +945,36 @@ internal static class Program
         settings.EnableEnToZhInputMode = false;
         var disabledToggle = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'Q', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
         Require(!sm.IsEnToZhInputMode && !disabledToggle.EnToZhMode, "En->Zh mode must be disabled when EnableEnToZhInputMode=false");
+    }
+
+    private static async Task TestV040FeaturesAsync()
+    {
+        // 1. Bidirectional selection lookup: Chinese selection -> ZH->EN, English selection -> EN->ZH
+        var dict = new EcdictLocalDictionary();
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 15 };
+        var svc = new SelectionTranslationService(dict, mock);
+
+        var zhSel = await svc.TranslateSelectionAsync("你好世界", CancellationToken.None);
+        Require(zhSel.Success && zhSel.Engine == SelectionSourceEngine.CloudOrMockZhToEn && zhSel.ChineseResult == "Hello, world.",
+            $"Expected Chinese selection to route ZH->EN -> 'Hello, world.', got '{zhSel.ChineseResult}' ({zhSel.Engine})");
+
+        var enSel = await svc.TranslateSelectionAsync("Good morning everyone.", CancellationToken.None);
+        Require(enSel.Success && enSel.Engine == SelectionSourceEngine.CloudOrMockEnToZh && enSel.ChineseResult.Contains("[模拟英译中]"),
+            $"Expected English selection to route EN->ZH, got '{enSel.ChineseResult}' ({enSel.Engine})");
+
+        // 2. Glossary parsing, term protection, and restoration
+        var entries = GlossaryHelper.Parse("反重力 -> Antigravity\n豆包 = Doubao\n# comment");
+        Require(entries.Count == 2, $"Expected 2 glossary entries, got {entries.Count}");
+        var (protectedText, map) = GlossaryHelper.ProtectTerms("我在反重力和豆包里打字", entries);
+        Require(!protectedText.Contains("反重力") && !protectedText.Contains("豆包") && map.Count == 2,
+            $"Expected glossary terms protected, got '{protectedText}'");
+        string restored = GlossaryHelper.RestoreTerms("I type in " + map[0].Token + " and " + map[1].Token, map);
+        Require(restored.Contains("Antigravity") && restored.Contains("Doubao"),
+            $"Expected glossary terms restored, got '{restored}'");
+
+        // 3. LLM <think> tag & stray quote stripping
+        string rawLlm = "<think>Let me translate this carefully...</think>\n\"Hello, world!\"";
+        string cleaned = GlossaryHelper.CleanLlmOutput(rawLlm);
+        Require(cleaned == "Hello, world!", $"Expected 'Hello, world!', got '{cleaned}'");
     }
 }

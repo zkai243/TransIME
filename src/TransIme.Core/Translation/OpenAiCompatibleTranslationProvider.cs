@@ -69,9 +69,7 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
         int timeoutSec = Math.Clamp(settings.TimeoutSeconds, 3, 60);
         int maxRetries = Math.Clamp(settings.MaxRetries, 0, 3);
 
-        string systemPrompt = request.Direction == TranslationDirection.EnToZh
-            ? SystemPromptEnToZh
-            : SystemPromptZhToEn;
+        string systemPrompt = BuildSystemPrompt(request.Direction, settings);
 
         var payloadObj = new
         {
@@ -111,9 +109,10 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
                 if (resp.IsSuccessStatusCode)
                 {
                     string? translated = ExtractAssistantContent(body);
-                    if (!string.IsNullOrWhiteSpace(translated))
+                    string cleaned = GlossaryHelper.CleanLlmOutput(translated ?? string.Empty);
+                    if (!string.IsNullOrWhiteSpace(cleaned))
                     {
-                        return new TranslationResult(request.RequestId, true, translated.Trim());
+                        return new TranslationResult(request.RequestId, true, cleaned);
                     }
 
                     return new TranslationResult(
@@ -176,6 +175,33 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
         }
 
         return new TranslationResult(request.RequestId, false, string.Empty, lastError);
+    }
+
+    private static string BuildSystemPrompt(TranslationDirection direction, AppSettings settings)
+    {
+        var sb = new StringBuilder(direction == TranslationDirection.EnToZh ? SystemPromptEnToZh : SystemPromptZhToEn);
+
+        string toneInstruction = settings.Tone switch
+        {
+            TranslationTone.FormalEmail => " Use a polite, concise, professional business email tone.",
+            TranslationTone.CasualChat => " Use a relaxed, natural, everyday conversational tone.",
+            TranslationTone.TechnicalDocs => " Use precise, idiomatic software engineering and GitHub documentation terminology.",
+            _ => string.Empty
+        };
+        if (!string.IsNullOrEmpty(toneInstruction))
+        {
+            sb.Append(toneInstruction);
+        }
+
+        var glossary = GlossaryHelper.Parse(settings.GlossaryText);
+        if (glossary.Count > 0)
+        {
+            sb.Append(" Strictly follow this glossary for proper nouns and domain terms: ");
+            sb.Append(string.Join("; ", glossary.Select(g => $"\"{g.Source}\" -> \"{g.Target}\"")));
+            sb.Append('.');
+        }
+
+        return sb.ToString();
     }
 
     private static string? ExtractAssistantContent(string responseJson)
