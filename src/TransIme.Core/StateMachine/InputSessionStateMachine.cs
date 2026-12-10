@@ -39,6 +39,11 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_Z = 0x5A;
     private const uint VK_NUMPAD0 = 0x60;
     private const uint VK_NUMPAD9 = 0x69;
+    private const uint VK_MULTIPLY = 0x6A;   // Numpad *
+    private const uint VK_ADD = 0x6B;        // Numpad +
+    private const uint VK_SUBTRACT = 0x6D;   // Numpad -
+    private const uint VK_DECIMAL = 0x6E;    // Numpad .
+    private const uint VK_DIVIDE = 0x6F;     // Numpad /
     private const uint VK_OEM_1 = 0xBA;      // ; :
     private const uint VK_OEM_PLUS = 0xBB;   // = +
     private const uint VK_OEM_COMMA = 0xBC;  // , <
@@ -1278,8 +1283,10 @@ public sealed class InputSessionStateMachine : IDisposable
                 return new HostReply { EatKey = true, SessionActive = true };
             }
 
-            // While typing Pinyin, '=' and '-' (without Shift) flip candidate pages
-            if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && !req.Shift)
+            // While typing Pinyin with real Chinese candidates, '=' and '-' (without Shift) flip candidate pages
+            var activeCands = !string.IsNullOrEmpty(_inputEngine.PinyinBuffer) ? GetEffectiveCandidatesLocked() : [];
+            bool hasChineseCandidates = activeCands.Any(c => c.Text.Any(ch => ch >= 0x4E00 && ch <= 0x9FFF));
+            if (hasChineseCandidates && !req.Shift)
             {
                 if (req.VkCode == VK_OEM_PLUS)
                 {
@@ -1295,6 +1302,17 @@ public sealed class InputSessionStateMachine : IDisposable
                 }
             }
 
+            // If user typed raw English letters with 0 Chinese candidates (e.g. "github"), keep ASCII punctuation (e.g. "github.")
+            string effectiveSymbol = symbolText;
+            if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && !hasChineseCandidates)
+            {
+                string? asciiSym = MapAsciiSymbolKey(req.VkCode, req.Shift);
+                if (!string.IsNullOrEmpty(asciiSym))
+                {
+                    effectiveSymbol = asciiSym;
+                }
+            }
+
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
                 FinalizePinyinBufferToDraftLocked();
@@ -1302,7 +1320,7 @@ public sealed class InputSessionStateMachine : IDisposable
 
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
-            _chineseDraft += symbolText;
+            _chineseDraft += effectiveSymbol;
 
             // Default Mainland China IME behavior: typing punctuation while composing commits Chinese + punctuation immediately!
             if (!IsDraftAccumulationActiveLocked())
@@ -1477,6 +1495,24 @@ public sealed class InputSessionStateMachine : IDisposable
             return ((char)('0' + (vk - VK_0))).ToString();
         }
 
+        // Numpad digits & operators must never leak out of an active composing session
+        if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+        {
+            return ((char)('0' + (vk - VK_NUMPAD0))).ToString();
+        }
+        if (vk is VK_DECIMAL or VK_ADD or VK_SUBTRACT or VK_MULTIPLY or VK_DIVIDE)
+        {
+            return vk switch
+            {
+                VK_DECIMAL => ".",
+                VK_ADD => "+",
+                VK_SUBTRACT => "-",
+                VK_MULTIPLY => "*",
+                VK_DIVIDE => "/",
+                _ => null
+            };
+        }
+
         if (_isHalfWidthPunctuation)
         {
             return vk switch
@@ -1537,8 +1573,18 @@ public sealed class InputSessionStateMachine : IDisposable
             return ((char)('0' + (vk - VK_0))).ToString();
         }
 
+        if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+        {
+            return ((char)('0' + (vk - VK_NUMPAD0))).ToString();
+        }
+
         return vk switch
         {
+            VK_DECIMAL => ".",
+            VK_ADD => "+",
+            VK_SUBTRACT => "-",
+            VK_MULTIPLY => "*",
+            VK_DIVIDE => "/",
             VK_OEM_COMMA => shift ? "<" : ",",
             VK_OEM_PERIOD => shift ? ">" : ".",
             VK_OEM_2 => shift ? "?" : "/",

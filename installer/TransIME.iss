@@ -1,6 +1,6 @@
 ; Inno Setup script for TransIME Windows x64 single-file installer
 #define MyAppName "TransIME"
-#define MyAppVersion "0.8.0"
+#define MyAppVersion "0.8.1"
 #define MyAppPublisher "TransIME Open Source"
 #define MyAppExeName "TransIme.Host.exe"
 #define SourceDir "..\release\TransIME-v" + MyAppVersion + "-win-x64"

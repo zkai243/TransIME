@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$version = "v0.8.0"
+$version = "v0.8.1"
 $releaseRoot = Join-Path $root "release"
 $pkgName = "TransIME-$version-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName

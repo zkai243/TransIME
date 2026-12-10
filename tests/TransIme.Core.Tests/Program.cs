@@ -55,6 +55,7 @@ internal static class Program
             ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync),
             ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync),
             ("30. CloudErrorFallbackToOfflineNmt_HistoryMerge_AndSymbolCandidates", TestV080FeaturesAsync),
+            ("31. RawEnglishThenNumpadOrAsciiSymbol_NeverLeaksOutOfOrder_AndCommitsTogether", TestRawEnglishSymbolCommitAsync),
         };
 
         int passed = 0;
@@ -1260,5 +1261,35 @@ internal static class Program
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    private static Task TestRawEnglishSymbolCommitAsync()
+    {
+        // Regression for screenshot: typing "github" then Numpad '.' (0x6E) or regular '.' (0xBE)
+        // must NOT leak '.' into the app while leaving "github" stuck in PinyinBuffer!
+        var settings = new AppSettings { DirectChineseCommitByDefault = true };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), new MockTranslationProvider(), () => settings);
+
+        TypePinyin(sm, "github");
+        var testNumpadDot = sm.HandleRequest(new TsfRequest { Type = "test_key_down", VkCode = 0x6E, ContextVersion = 1, Hwnd = 1001 });
+        Require(testNumpadDot.EatKey, "Numpad '.' (VK_DECIMAL) must be eaten during active composing session");
+
+        var commitNumpadDot = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0x6E, ContextVersion = 1, Hwnd = 1001 });
+        Require(commitNumpadDot.EatKey && commitNumpadDot.ShouldCommit && commitNumpadDot.CommitText == "github." && !commitNumpadDot.SessionActive,
+            $"Expected 'github.' committed together and session Idle, got commit='{commitNumpadDot.CommitText}' active={commitNumpadDot.SessionActive}");
+
+        // Regular '.' after raw English "github" (0 Chinese candidates) must commit ASCII "github." (not "github。")
+        TypePinyin(sm, "github");
+        var commitDot = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBE, ContextVersion = 1, Hwnd = 1001 });
+        Require(commitDot.ShouldCommit && commitDot.CommitText == "github.",
+            $"Expected ASCII 'github.' instead of full-width period, got '{commitDot.CommitText}'");
+
+        // '-' after raw English "trans" (0 Chinese candidates) must commit "trans-" instead of being swallowed by PagePrev
+        TypePinyin(sm, "trans");
+        var commitHyphen = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBD, ContextVersion = 1, Hwnd = 1001 });
+        Require(commitHyphen.ShouldCommit && commitHyphen.CommitText == "trans-",
+            $"Expected 'trans-', got '{commitHyphen.CommitText}'");
+
+        return Task.CompletedTask;
     }
 }
