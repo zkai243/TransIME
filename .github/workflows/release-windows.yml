@@ -19,8 +19,10 @@ jobs:
   build-windows-release:
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout repository (SHA-256 compatible)
+        shell: pwsh
+        run: |
+          git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
 
       - name: Determine release version
         id: ver
@@ -33,12 +35,12 @@ jobs:
           Write-Host "Building release for tag=$tag (version=$cleanVer)"
 
       - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12.10'
           architecture: 'x64'
@@ -232,10 +234,10 @@ jobs:
           if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
           if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
 
-          gh release view $tag 2>$null
+          gh release view $tag -R "${{ github.repository }}" 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --title "TransIME $tag" --generate-notes
+            gh release create $tag -R "${{ github.repository }}" --title "TransIME $tag" --generate-notes
           }
 
-          gh release upload $tag $setupExe $portableZip --clobber
+          gh release upload $tag $setupExe $portableZip -R "${{ github.repository }}" --clobber
           Write-Host "Uploaded release assets to $tag successfully!"
