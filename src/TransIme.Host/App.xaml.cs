@@ -253,6 +253,8 @@ public partial class App : System.Windows.Application
         var modeEnToZhItem = new Forms.ToolStripMenuItem("英译中模式 (Ctrl+Shift+Q)");
         var modeEnDirectItem = new Forms.ToolStripMenuItem("纯英文直出模式 (Shift)");
         var halfPunctItem = new Forms.ToolStripMenuItem("英文半角标点 (Ctrl+.)");
+        var tradItem = new Forms.ToolStripMenuItem("繁体中文输出 (Ctrl+Shift+F)");
+        var translateClipboardItem = new Forms.ToolStripMenuItem("翻译剪贴板文本");
 
         modeZhItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: false);
         modeDraftItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: true, enToZh: false);
@@ -265,6 +267,14 @@ public partial class App : System.Windows.Application
                 _stateMachine.SetHalfWidthPunctuationFromUi(!_stateMachine.IsHalfWidthPunctuation);
             }
         };
+        tradItem.Click += (_, _) =>
+        {
+            if (_stateMachine != null)
+            {
+                _stateMachine.SetTraditionalChineseFromUi(!_stateMachine.IsTraditionalChinese);
+            }
+        };
+        translateClipboardItem.Click += (_, _) => TranslateClipboardFromTray();
 
         menu.Opening += (_, _) =>
         {
@@ -278,6 +288,7 @@ public partial class App : System.Windows.Application
             modeEnToZhItem.Enabled = _settings.EnableEnToZhInputMode;
             modeEnDirectItem.Checked = en;
             halfPunctItem.Checked = _stateMachine.IsHalfWidthPunctuation;
+            tradItem.Checked = _stateMachine.IsTraditionalChinese;
         };
 
         menu.Items.Add(modeZhItem);
@@ -286,6 +297,8 @@ public partial class App : System.Windows.Application
         menu.Items.Add(modeEnDirectItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(halfPunctItem);
+        menu.Items.Add(tradItem);
+        menu.Items.Add(translateClipboardItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("彻底退出 TransIME", null, (_, _) => ExitApplication());
 
@@ -378,6 +391,12 @@ public partial class App : System.Windows.Application
             accent = Color.FromArgb(255, 251, 191, 36); // Amber
             tooltip = "TransIME · 整句中译英草稿模式（Ctrl+Shift+E 退出）";
         }
+        else if (_stateMachine.IsTraditionalChinese)
+        {
+            label = "繁";
+            accent = Color.FromArgb(255, 56, 189, 248); // Sky Cyan
+            tooltip = "TransIME · 繁体中文模式（Ctrl+Shift+F 切回简体）";
+        }
         else
         {
             label = "中";
@@ -452,6 +471,56 @@ public partial class App : System.Windows.Application
     {
         _isExplicitExit = true;
         Shutdown();
+    }
+
+    private void TranslateClipboardFromTray()
+    {
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (_selectionService == null || _selectionPopup == null) return;
+            var pos = Forms.Cursor.Position;
+            string clipText = string.Empty;
+            try
+            {
+                if (System.Windows.Clipboard.ContainsText())
+                {
+                    clipText = System.Windows.Clipboard.GetText().Trim();
+                }
+            }
+            catch { }
+
+            if (string.IsNullOrWhiteSpace(clipText))
+            {
+                _selectionPopup.ShowCaptureError("剪贴板中暂无可翻译的文本。", pos.X, pos.Y);
+                return;
+            }
+
+            _selectionCts?.Cancel();
+            _selectionCts?.Dispose();
+            _selectionCts = new CancellationTokenSource();
+            var ct = _selectionCts.Token;
+
+            _selectionPopup.ShowLoading(clipText, CaptureMethod.None, pos.X, pos.Y);
+            try
+            {
+                var result = await _selectionService.TranslateSelectionAsync(clipText, ct);
+                if (!ct.IsCancellationRequested)
+                {
+                    _selectionPopup.ShowResult(result, CaptureMethod.None, pos.X, pos.Y);
+                    if (result.Success && _settings.EnableHistoryRecording)
+                    {
+                        string dir = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn ? "ZH→EN" : "EN→ZH";
+                        bool isWord = result.Engine == SelectionSourceEngine.LocalEcdict;
+                        _historyStore?.Add(result.SourceEnglish, result.ChineseResult, dir, result.Engine.ToString(), isWord);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Log($"Tray clipboard translate error: {ex.Message}");
+            }
+        });
     }
 
     private async void OnSelectionHotkeyPressed(uint triggeredVk)
@@ -538,7 +607,7 @@ public partial class App : System.Windows.Application
         {
             try
             {
-                return new RimeNativeInputEngine(sharedDataDir, userDataDir, settings.RimeSchemaId);
+                return new RimeNativeInputEngine(sharedDataDir, userDataDir, settings.RimeSchemaId, settings.CandidatePageSize);
             }
             catch
             {

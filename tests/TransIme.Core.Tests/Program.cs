@@ -56,6 +56,7 @@ internal static class Program
             ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync),
             ("30. CloudErrorFallbackToOfflineNmt_HistoryMerge_AndSymbolCandidates", TestV080FeaturesAsync),
             ("31. RawEnglishThenNumpadOrAsciiSymbol_NeverLeaksOutOfOrder_AndCommitsTogether", TestRawEnglishSymbolCommitAsync),
+            ("32. CodeNamingCycling_WindowSwitchDismissesComposing_AndZeroCandidateSpaceCommit", TestV090FeaturesAsync),
         };
 
         int passed = 0;
@@ -1291,5 +1292,69 @@ internal static class Program
             $"Expected 'trans-', got '{commitHyphen.CommitText}'");
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestV090FeaturesAsync()
+    {
+        // 1. CodeNamingFormatter unit checks
+        Require(CodeNamingFormatter.Format("The user permission management", CodeNamingStyle.CamelCase) == "userPermissionManagement", "Expected camelCase");
+        Require(CodeNamingFormatter.Format("User permission management", CodeNamingStyle.PascalCase) == "UserPermissionManagement", "Expected PascalCase");
+        Require(CodeNamingFormatter.Format("User permission management", CodeNamingStyle.SnakeCase) == "user_permission_management", "Expected snake_case");
+        Require(CodeNamingFormatter.Format("User permission management", CodeNamingStyle.KebabCase) == "user-permission-management", "Expected kebab-case");
+        Require(CodeNamingFormatter.Format("User permission management", CodeNamingStyle.ConstantCase) == "USER_PERMISSION_MANAGEMENT", "Expected CONSTANT_CASE");
+
+        // 2. Ctrl+K code-naming cycle in PreviewReady + Space commit ("你好世界" -> "Hello, world." -> helloWorld / HELLO_WORLD)
+        var settings = new AppSettings { DirectChineseCommitByDefault = false };
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 15 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings);
+
+        TypePinyin(sm, "nihao");
+        sm.HandleRequest(KeyDown(VK_SPACE));
+        TypePinyin(sm, "shijie");
+        sm.HandleRequest(KeyDown(VK_TAB));
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+
+        var ctrlK = new TsfRequest { Type = "key_down", VkCode = 'K', Ctrl = true, ContextVersion = 1, Hwnd = 1001 };
+        sm.HandleRequest(ctrlK); // camelCase -> "helloWorld"
+        Require(sm.GetSnapshot().EnglishPreview == "helloWorld", $"Expected 'helloWorld', got '{sm.GetSnapshot().EnglishPreview}'");
+        sm.HandleRequest(ctrlK); // PascalCase -> "HelloWorld"
+        Require(sm.GetSnapshot().EnglishPreview == "HelloWorld", $"Expected 'HelloWorld', got '{sm.GetSnapshot().EnglishPreview}'");
+        sm.HandleRequest(ctrlK); // snake_case -> "hello_world"
+        Require(sm.GetSnapshot().EnglishPreview == "hello_world", $"Expected 'hello_world', got '{sm.GetSnapshot().EnglishPreview}'");
+        sm.HandleRequest(ctrlK); // kebab-case -> "hello-world"
+        Require(sm.GetSnapshot().EnglishPreview == "hello-world", $"Expected 'hello-world', got '{sm.GetSnapshot().EnglishPreview}'");
+        sm.HandleRequest(ctrlK); // CONSTANT_CASE -> "HELLO_WORLD"
+        Require(sm.GetSnapshot().EnglishPreview == "HELLO_WORLD", $"Expected 'HELLO_WORLD', got '{sm.GetSnapshot().EnglishPreview}'");
+        var commitConst = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(commitConst.ShouldCommit && commitConst.CommitText == "HELLO_WORLD", $"Expected 'HELLO_WORLD' committed, got '{commitConst.CommitText}'");
+
+        // 3. Switching to another window dismisses unfinished Composing popup (no ghost candidate bar!)
+        settings.DirectChineseCommitByDefault = true;
+        TypePinyin(sm, "nihao");
+        Require(sm.GetSnapshot().IsVisible && sm.GetSnapshot().Phase == SessionPhase.Composing, "Should be Composing");
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 2002, Reason = "focus_changed" });
+        Require(!sm.GetSnapshot().IsVisible && sm.GetSnapshot().Phase == SessionPhase.Idle,
+            "Switching to a different HWND during Composing must dismiss stale popup");
+
+        // 4. Zero-candidate raw English (simulating real librime on "github") commits "github" cleanly on Space!
+        using var smZero = new InputSessionStateMachine(new ZeroCandidateStubEngine(), mock, () => settings);
+        TypePinyin(smZero, "github");
+        var zeroSpace = smZero.HandleRequest(KeyDown(VK_SPACE));
+        Require(zeroSpace.ShouldCommit && zeroSpace.CommitText == "github" && !zeroSpace.SessionActive,
+            $"Expected zero-candidate Space to commit 'github' and exit, got commit='{zeroSpace.CommitText}' active={zeroSpace.SessionActive}");
+    }
+
+    private sealed class ZeroCandidateStubEngine : IChineseInputEngine
+    {
+        public string EngineName => "ZeroCandStub";
+        public string PinyinBuffer { get; private set; } = string.Empty;
+        public IReadOnlyList<CandidateItem> Candidates => [];
+        public bool FeedAsciiLetter(char c) { PinyinBuffer += char.ToLowerInvariant(c); return true; }
+        public bool Backspace() { if (PinyinBuffer.Length == 0) return false; PinyinBuffer = PinyinBuffer[..^1]; return true; }
+        public bool PageNext() => false;
+        public bool PagePrev() => false;
+        public string? SelectCandidate(int index) => null;
+        public void Clear() => PinyinBuffer = string.Empty;
+        public void Dispose() { }
     }
 }

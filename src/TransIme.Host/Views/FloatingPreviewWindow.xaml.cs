@@ -273,6 +273,9 @@ public partial class FloatingPreviewWindow : Window
 
         FooterBar.Visibility = isCompactChineseTyping ? Visibility.Collapsed : Visibility.Visible;
         CancelButton.Visibility = Visibility.Visible;
+        CodeCaseButton.Visibility = snap.Phase == SessionPhase.PreviewReady && !isEnToZh && !string.IsNullOrEmpty(snap.EnglishPreview)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ConfirmButton.Visibility = snap.Phase is SessionPhase.PreviewReady or SessionPhase.ContextInvalidated
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -295,6 +298,11 @@ public partial class FloatingPreviewWindow : Window
         _lastCaretY = snap.CaretY;
         _lastCaretH = snap.CaretHeight;
         Win32WindowHelper.PositionNearCaret(this, snap.CaretX, snap.CaretY, snap.CaretHeight);
+    }
+
+    private void CodeCaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        _stateMachine.RequestCycleCodeNamingFromUi();
     }
 
     private void ConfirmButton_Click(object sender, RoutedEventArgs e)

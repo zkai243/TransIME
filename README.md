@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🚀 最新版本 `v0.8.0` 已发布！**
-> - **云端异常自动降级离线 NMT**：云端 API 遇断网、超时或限流 (429/5xx) 时自动无缝兜底本地离线翻译，打字不断流。
-> - **配置与生词本一键备份恢复**：支持导出/导入 JSON 备份（设置 + 术语表 + 生词收藏），换机重装无损迁移。
-> - **交互细节打磨**：划词浮窗支持鼠标自由拖拽移动；新增 `jiantou` / `fuhao` / `xuhao` 常用符号与圆圈序号候选。
+> **🚀 最新版本 `v0.9.0` 已发布！**
+> - **代码变量命名一键切换 (`Ctrl+K`)**：中文译英预览态按 `Ctrl+K` 循环切换 `camelCase` / `PascalCase` / `snake_case` / `kebab-case` / `CONSTANT_CASE`，空格直接上屏变量名！
+> - **系统托盘增强**：新增「翻译剪贴板文本」一键查译与繁体 `繁` 动态托盘图标。
+> - **关键稳定性修复**：修复 `librime` 无候选词按空格卡死、小键盘符号漏上屏、切窗残留拼音浮窗及重启候选数回退。
 > - 👉 查看完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@
 
 | 安装方式 | 文件名 | 说明 |
 | :--- | :--- | :--- |
-| **一键安装程序（推荐）** | `TransIME-Setup-v0.8.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
-| **绿色便携版** | `TransIME-v0.8.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
+| **一键安装程序（推荐）** | `TransIME-Setup-v0.9.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
+| **绿色便携版** | `TransIME-v0.9.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
 
 安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
 
@@ -116,7 +116,7 @@
 | 中 / 英直出切换 | 单击 `Shift` 或 `Ctrl + Space` | 英文直出模式与 `Caps Lock` 进程内零延迟透传 |
 | 中文选词与上屏 | `Space` / `1–9` / `↑↓←→` / `-` `=` | 默认直接上屏中文；`Enter` 上屏原始拼音；`Shift + 字母` 直出大写英文 |
 | 触发翻译 / 重译 | `Tab`（可自定义）或 `Ctrl + Enter` | 异步翻译当前输入并在浮窗预览；预览时再按可重译 |
-| 确认译文上屏 | `Space` 或 `Enter` | 校验窗口句柄与上下文版本，单次原子写入光标处 |
+| 确认译文上屏 / 切变量命名 | `Space` / `Ctrl + K` | 空格原子上屏译文；中译英预览态按 `Ctrl + K` 循环切换 `camelCase`/`PascalCase`/`snake_case`/`kebab-case`/`CONSTANT_CASE` |
 | 取消预览 / 清空 | `Esc` | 首次取消预览并保留草稿（可编辑、重译或 `Shift + Enter` 原样上屏）；再次清空 |
 | 整句草稿模式 | `Ctrl + Shift + E` | 临时开启多句带标点累积草稿模式，整段译英；再按退出 |
 | 英译中输入模式 | `Ctrl + Shift + Q` | 直接打英文句子，按 `Tab` 译为中文，按 `Space` 上屏 |
@@ -194,17 +194,17 @@ TransIME/
 ### 编译与打包命令
 
 ```powershell
-# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部 30 项自动化验收与回归测试
+# 1. 一键编译 C++ TSF/UIA DLL + .NET 8 Host + 运行全部 32 项自动化验收与回归测试
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
 # 2. 开发环境注册 / 卸载系统输入法（需管理员 UAC 确认）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-ime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\unregister-ime.ps1
 
-# 3. 打包绿色便携版 ZIP（输出至 release/TransIME-v0.8.0-win-x64.zip）
+# 3. 打包绿色便携版 ZIP（输出至 release/TransIME-v0.9.0-win-x64.zip）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
 
-# 4. 构建 Inno Setup 6 单文件安装程序（输出至 release/TransIME-Setup-v0.8.0-win-x64.exe）
+# 4. 构建 Inno Setup 6 单文件安装程序（输出至 release/TransIME-Setup-v0.9.0-win-x64.exe）
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\TransIME.iss
 ```
 

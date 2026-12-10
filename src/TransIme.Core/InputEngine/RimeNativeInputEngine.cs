@@ -55,11 +55,12 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
         return File.Exists(Path.Combine(baseDirectory, RimeDll));
     }
 
-    public RimeNativeInputEngine(string sharedDataDir, string userDataDir, string schemaId = "transime_pinyin")
+    public RimeNativeInputEngine(string sharedDataDir, string userDataDir, string schemaId = "transime_pinyin", int initialPageSize = 5)
     {
         _sharedDataDir = sharedDataDir;
         _userDataDir = userDataDir;
         _currentSchemaId = string.IsNullOrWhiteSpace(schemaId) ? "transime_pinyin" : schemaId;
+        _pageSize = Math.Clamp(initialPageSize, 5, 9);
 
         Directory.CreateDirectory(userDataDir);
         EnsureUserCustomDictExists(userDataDir);

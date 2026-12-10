@@ -35,6 +35,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_A = 0x41;
     private const uint VK_E = 0x45;
     private const uint VK_F = 0x46;
+    private const uint VK_K = 0x4B;
     private const uint VK_Q = 0x51;
     private const uint VK_Z = 0x5A;
     private const uint VK_NUMPAD0 = 0x60;
@@ -79,6 +80,8 @@ public sealed class InputSessionStateMachine : IDisposable
     private string _chineseDraft = string.Empty;
     private string _vModeBuffer = string.Empty;
     private string _englishPreview = string.Empty;
+    private string _rawEnglishPreview = string.Empty;
+    private CodeNamingStyle _codeNamingStyle = CodeNamingStyle.Original;
     private string _dictionaryHint = string.Empty;
     private string _statusMessage = string.Empty;
     private TranslationDirection _activeDirection = TranslationDirection.ZhToEn;
@@ -237,9 +240,9 @@ public sealed class InputSessionStateMachine : IDisposable
 
         if (_isEnglishDirectMode)
         {
-            // If user typed raw ASCII letters in PinyinBuffer with empty ChineseDraft, commit them as English
+            // If user typed raw ASCII letters in PinyinBuffer or v-mode with empty ChineseDraft, commit them as English
             string rawAscii = (_phase == SessionPhase.Composing && string.IsNullOrEmpty(_chineseDraft))
-                ? _inputEngine.PinyinBuffer
+                ? (!string.IsNullOrEmpty(_vModeBuffer) ? _vModeBuffer : _inputEngine.PinyinBuffer)
                 : string.Empty;
 
             ResetSessionToIdleLocked();
@@ -412,6 +415,44 @@ public sealed class InputSessionStateMachine : IDisposable
         NotifySnapshot();
     }
 
+    public void SetTraditionalChineseFromUi(bool traditional)
+    {
+        lock (_sync)
+        {
+            _isTraditionalChinese = traditional;
+            LogLocked($"Tray traditional switch -> {(_isTraditionalChinese ? "Traditional" : "Simplified")}");
+        }
+        NotifySnapshot();
+    }
+
+    public void RequestCycleCodeNamingFromUi()
+    {
+        bool changed = false;
+        lock (_sync)
+        {
+            changed = TryCycleCodeNamingLocked();
+        }
+        if (changed) NotifySnapshot();
+    }
+
+    private bool TryCycleCodeNamingLocked()
+    {
+        if (_phase != SessionPhase.PreviewReady ||
+            _activeDirection != TranslationDirection.ZhToEn ||
+            string.IsNullOrWhiteSpace(_rawEnglishPreview))
+        {
+            return false;
+        }
+
+        int next = ((int)_codeNamingStyle + 1) % 6;
+        _codeNamingStyle = (CodeNamingStyle)next;
+        _englishPreview = CodeNamingFormatter.Format(_rawEnglishPreview, _codeNamingStyle);
+        string styleName = CodeNamingFormatter.GetStyleDisplayName(_codeNamingStyle);
+        _statusMessage = $"命名格式：{styleName} · 空格确认上屏 · Ctrl+K 继续切换 · Esc 返回";
+        LogLocked($"Cycled code naming style -> {styleName}: '{_englishPreview}'");
+        return true;
+    }
+
     private bool IsDraftAccumulationActiveLocked()
     {
         bool directByDefault = _settingsAccessor?.Invoke().DirectChineseCommitByDefault ?? true;
@@ -479,6 +520,15 @@ public sealed class InputSessionStateMachine : IDisposable
             _inputEngine.Clear();
             return text;
         }
+
+        // Fallback when native Rime produces 0 candidates for raw English letters (e.g. "github"):
+        // pressing Space commits the raw ASCII buffer instead of getting stuck!
+        if (all.Count == 0 && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+        {
+            string raw = _inputEngine.PinyinBuffer;
+            _inputEngine.Clear();
+            return raw;
+        }
         return null;
     }
 
@@ -526,9 +576,22 @@ public sealed class InputSessionStateMachine : IDisposable
         bool changed = false;
         lock (_sync)
         {
+            ulong prevHwnd = _currentHwnd;
             _currentContextVersion = req.ContextVersion;
             _currentHwnd = req.Hwnd;
             _pendingCommit = null;
+
+            // If user switches to a different window while mid-pinyin Composing (non-draft), dismiss stale composing popup cleanly
+            if (_phase == SessionPhase.Composing &&
+                !IsDraftAccumulationActiveLocked() &&
+                prevHwnd != 0 &&
+                req.Hwnd != 0 &&
+                req.Hwnd != prevHwnd)
+            {
+                ResetSessionToIdleLocked();
+                changed = true;
+                LogLocked($"Dismissed unfinished Composing session on window switch (0x{prevHwnd:X} -> 0x{req.Hwnd:X})");
+            }
 
             if (req.Hwnd != 0 && (_settingsAccessor?.Invoke().EnablePerAppModeMemory ?? true) && _processNameResolver != null)
             {
@@ -831,6 +894,9 @@ public sealed class InputSessionStateMachine : IDisposable
                 else
                 {
                     // Active session: decide whether to eat the key
+                    bool isCycleCodeNaming = req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_K &&
+                                             _phase == SessionPhase.PreviewReady &&
+                                             _activeDirection == TranslationDirection.ZhToEn;
                     bool isVModeKey = (!string.IsNullOrEmpty(_vModeBuffer) ||
                                        string.Equals(_inputEngine.PinyinBuffer, "v", StringComparison.OrdinalIgnoreCase)) &&
                                       !req.Ctrl && !req.Alt &&
@@ -839,6 +905,7 @@ public sealed class InputSessionStateMachine : IDisposable
                     bool shouldEat =
                         isDirectChineseCommit ||
                         isTriggerTranslate ||
+                        isCycleCodeNaming ||
                         isAnyLetter ||
                         isDigitSelect ||
                         isNavigationKey ||
@@ -860,8 +927,16 @@ public sealed class InputSessionStateMachine : IDisposable
                     }
 
                     _lastIdleKeyWasDigit = false;
-                    reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isAnyLetter, isDigitSelect, isNavigationKey, symbolText, isTriggerTranslate);
-                    shouldNotify = true;
+                    if (isCycleCodeNaming)
+                    {
+                        shouldNotify = TryCycleCodeNamingLocked();
+                        reply = new HostReply { EatKey = true, SessionActive = true };
+                    }
+                    else
+                    {
+                        reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isAnyLetter, isDigitSelect, isNavigationKey, symbolText, isTriggerTranslate);
+                        shouldNotify = true;
+                    }
                 }
             }
         }
@@ -1750,6 +1825,8 @@ public sealed class InputSessionStateMachine : IDisposable
                      (requestHwnd != 0 && _currentHwnd != 0 && requestHwnd != _currentHwnd) ||
                      _phase == SessionPhase.ContextInvalidated)
             {
+                _rawEnglishPreview = result.TranslatedEnglish;
+                _codeNamingStyle = CodeNamingStyle.Original;
                 _englishPreview = result.TranslatedEnglish;
                 _phase = SessionPhase.ContextInvalidated;
                 _statusMessage = "译文已到达，但窗口/光标已变化；请按 空格/Enter 重新绑定并确认，或按 Esc 取消";
@@ -1758,9 +1835,13 @@ public sealed class InputSessionStateMachine : IDisposable
             }
             else
             {
+                _rawEnglishPreview = result.TranslatedEnglish;
+                _codeNamingStyle = CodeNamingStyle.Original;
                 _englishPreview = result.TranslatedEnglish;
                 _phase = SessionPhase.PreviewReady;
-                _statusMessage = "预览就绪 · 按 空格 确认上屏 · Tab 重译 · Esc 取消并保留草稿";
+                _statusMessage = _activeDirection == TranslationDirection.ZhToEn
+                    ? "预览就绪 · 空格确认 · Ctrl+K 切驼峰/下划线 · Tab 重译 · Esc 取消"
+                    : "预览就绪 · 按 空格 确认上屏 · Tab 重译 · Esc 取消并保留草稿";
                 LogLocked($"Preview ready req#{result.RequestId} len={_englishPreview.Length}");
                 shouldNotify = true;
             }
@@ -1821,6 +1902,8 @@ public sealed class InputSessionStateMachine : IDisposable
         _selectedCandidateIndex = 0;
         _chineseDraft = string.Empty;
         _englishPreview = string.Empty;
+        _rawEnglishPreview = string.Empty;
+        _codeNamingStyle = CodeNamingStyle.Original;
         _dictionaryHint = string.Empty;
         _statusMessage = string.Empty;
         _activeDirection = _isEnToZhInputMode ? TranslationDirection.EnToZh : TranslationDirection.ZhToEn;
