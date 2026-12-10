@@ -1,0 +1,241 @@
+name: Build & Upload Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing GitHub Release tag to build and upload assets to (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $cleanVer = $tag -replace '^v', ''
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "clean=$cleanVer" >> $env:GITHUB_OUTPUT
+          Write-Host "Building release for tag=$tag (version=$cleanVer)"
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+          architecture: 'x64'
+
+      - name: Install Python NMT runtime dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install ctranslate2 sentencepiece
+
+      - name: Configure MinGW-w64 toolchain
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\ProgramData\mingw64\mingw64\bin",
+            "C:\msys64\mingw64\bin",
+            "C:\msys64\ucrt64\bin"
+          )
+          $found = $null
+          foreach ($dir in $candidates) {
+            if ((Test-Path (Join-Path $dir "g++.exe")) -and (Test-Path (Join-Path $dir "windres.exe"))) {
+              $found = $dir
+              break
+            }
+          }
+          if (-not $found) {
+            $gppCmd = Get-Command g++.exe -ErrorAction SilentlyContinue
+            if ($gppCmd) { $found = Split-Path -Parent $gppCmd.Source }
+          }
+          if (-not $found) {
+            throw "MinGW-w64 (g++.exe / windres.exe) not found on runner"
+          }
+          Write-Host "Using MinGW-w64 from: $found"
+          "W64DEVKIT_BIN=$found" >> $env:GITHUB_ENV
+          "$found" >> $env:GITHUB_PATH
+          & (Join-Path $found "g++.exe") --version | Select-Object -First 1
+
+      - name: Fetch third-party runtime assets (librime, rime-data, ECDICT, Argos NMT models)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = (Get-Location).Path
+          $thirdParty = Join-Path $root "third_party"
+          $dlDir = Join-Path $env:TEMP "transime-third-party-cache"
+          New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
+
+          function Invoke-Download([string]$url, [string]$outFile) {
+            if ((Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) { return }
+            Write-Host "  [fetch] $url"
+            $parent = Split-Path -Parent $outFile
+            if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            curl.exe -f -L --retry 4 --retry-delay 5 -sS $url -o $outFile
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outFile) -or (Get-Item $outFile).Length -eq 0) {
+              throw "Failed to download $url"
+            }
+          }
+
+          Write-Host "=== 1. Fetching librime 1.18.0 (Windows x64) ==="
+          $rimeTargetDll = Join-Path $thirdParty "librime\dist\lib\rime.dll"
+          $rimeArchive = Join-Path $dlDir "rime-1.18.0-Windows-msvc-x64.7z"
+          Invoke-Download "https://github.com/rime/librime/releases/download/1.18.0/rime-1.18.0-Windows-msvc-x64.7z" $rimeArchive
+          $rimeDir = Join-Path $thirdParty "librime"
+          New-Item -ItemType Directory -Force -Path $rimeDir | Out-Null
+          & 7z x $rimeArchive "-o$rimeDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Failed to extract $rimeArchive" }
+          if (-not (Test-Path $rimeTargetDll)) {
+            $foundDll = Get-ChildItem $rimeDir -Filter "rime.dll" -Recurse -File | Select-Object -First 1
+            if (-not $foundDll) { throw "rime.dll not found inside librime archive" }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $rimeTargetDll) | Out-Null
+            Copy-Item $foundDll.FullName -Destination $rimeTargetDll -Force
+          }
+
+          Write-Host "=== 2. Fetching Rime Prelude & Rime-Ice Simplified Chinese Dictionaries ==="
+          $rimeDataDir = Join-Path $thirdParty "rime-data"
+          $cnDictsDir = Join-Path $rimeDataDir "cn_dicts"
+          New-Item -ItemType Directory -Force -Path $cnDictsDir | Out-Null
+          foreach ($f in @("default.yaml", "key_bindings.yaml", "punctuation.yaml", "symbols.yaml")) {
+            Invoke-Download "https://raw.githubusercontent.com/rime/rime-prelude/master/$f" (Join-Path $rimeDataDir $f)
+          }
+          foreach ($f in @("8105.dict.yaml", "base.dict.yaml")) {
+            Invoke-Download "https://raw.githubusercontent.com/iDvel/rime-ice/main/cn_dicts/$f" (Join-Path $cnDictsDir $f)
+          }
+
+          Write-Host "=== 3. Fetching & Compacting ECDICT Core Dictionary ==="
+          $ecdictDir = Join-Path $thirdParty "ecdict"
+          $ecdictCore = Join-Path $ecdictDir "ecdict-core.csv"
+          New-Item -ItemType Directory -Force -Path $ecdictDir | Out-Null
+          $ecdictRaw = Join-Path $dlDir "ecdict.csv"
+          Invoke-Download "https://raw.githubusercontent.com/skywind3000/ECDICT/master/ecdict.csv" $ecdictRaw
+
+          $compactPy = @'
+          import csv, sys
+          src, dst = sys.argv[1], sys.argv[2]
+          def is_single_english_word(w):
+              if not w or len(w) > 45: return False
+              has_letter = False
+              for ch in w:
+                  if ('a' <= ch <= 'z') or ('A' <= ch <= 'Z'): has_letter = True
+                  elif ch not in ('-', "'"): return False
+              return has_letter
+          def pos_int(v):
+              try: return int(v)
+              except Exception: return 0
+          count = 0
+          with open(src, "r", encoding="utf-8-sig", newline="") as fin, \
+               open(dst, "w", encoding="utf-8", newline="") as fout:
+              reader = csv.reader(fin)
+              writer = csv.writer(fout, lineterminator="\n")
+              next(reader, None)
+              writer.writerow(["word", "phonetic", "definition", "translation", "pos", "collins", "oxford", "tag"])
+              for row in reader:
+                  if len(row) < 10: continue
+                  word, phonetic, translation = row[0].strip(), row[1].strip(), row[3].strip()
+                  collins, oxford, tag = row[5].strip(), row[6].strip(), row[7].strip()
+                  bnc, frq = pos_int(row[8].strip()), pos_int(row[9].strip())
+                  if not translation or not is_single_english_word(word): continue
+                  if tag or collins or oxford == "1" or bnc > 0 or frq > 0:
+                      writer.writerow([word, phonetic, "", translation, "", "", "", tag])
+                      count += 1
+          print(f"Compacted ECDICT core entries: {count}")
+          if count <= 50000: raise SystemExit(f"Expected > 50,000 entries, got {count}")
+          '@
+          $compactScript = Join-Path $dlDir "compact_ecdict.py"
+          Set-Content -Path $compactScript -Value ($compactPy -replace '(?m)^          ', '') -Encoding UTF8
+          & python $compactScript $ecdictRaw $ecdictCore
+          if ($LASTEXITCODE -ne 0) { throw "Failed to compact ecdict.csv" }
+
+          Write-Host "=== 4. Fetching Argos Translate Offline NMT Models (zh_en + en_zh v1.9) ==="
+          $nmtModelsDir = Join-Path $thirdParty "nmt-models"
+          $modelSpecs = @(
+            @{ Sub = "zh_en"; Name = "translate-zh_en-1_9.argosmodel"; Url = "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel" },
+            @{ Sub = "en_zh"; Name = "translate-en_zh-1_9.argosmodel"; Url = "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel" }
+          )
+          foreach ($spec in $modelSpecs) {
+            $subDir = Join-Path $nmtModelsDir $spec.Sub
+            $archive = Join-Path $dlDir $spec.Name
+            Invoke-Download $spec.Url $archive
+            New-Item -ItemType Directory -Force -Path $subDir | Out-Null
+            & python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $archive $subDir
+            if ($LASTEXITCODE -ne 0) { throw "Failed to extract $archive" }
+          }
+
+      - name: Build native DLLs, .NET Host, and run all 22 acceptance tests
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
+
+      - name: Package portable ZIP release
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          # Match package-release.ps1 to the runner's Python 3.12.10 and release tag
+          $pkgScript = Get-Content .\scripts\package-release.ps1 -Raw
+          $pkgScript = $pkgScript -replace '\$version = "v0\.1\.0"', "`$version = `"$tag`""
+          $pkgScript = $pkgScript -replace '\$pyVerTag = "3\.14\.0"', '$pyVerTag = "3.12.10"'
+          Set-Content -Path .\scripts\package-release.ps1 -Value $pkgScript -Encoding UTF8
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
+
+      - name: Build Inno Setup single-file installer
+        shell: pwsh
+        run: |
+          $cleanVer = "${{ steps.ver.outputs.clean }}"
+          $iss = Get-Content .\installer\TransIME.iss -Raw
+          $iss = $iss -replace '#define MyAppVersion "0\.1\.0"', "#define MyAppVersion `"$cleanVer`""
+          $iss = $iss -replace '#define SourceDir "\.\.\\release\\TransIME-v0\.1\.0-win-x64"', "#define SourceDir `"..\release\TransIME-v$cleanVer-win-x64`""
+          Set-Content -Path .\installer\TransIME.iss -Value $iss -Encoding UTF8
+
+          $isccCandidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found" }
+          Write-Host "Using Inno Setup: $iscc"
+          & $iscc .\installer\TransIME.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
+          Get-ChildItem .\release\*.exe, .\release\*.zip | Format-Table Name, @{Label="SizeMB"; Expression={[math]::Round($_.Length / 1MB, 1)}}
+
+      - name: Upload assets to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $setupExe = "release\TransIME-Setup-$tag-win-x64.exe"
+          $portableZip = "release\TransIME-$tag-win-x64.zip"
+          if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
+          if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
+
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "TransIME $tag" --generate-notes
+          }
+
+          gh release upload $tag $setupExe $portableZip --clobber
+          Write-Host "Uploaded release assets to $tag successfully!"
