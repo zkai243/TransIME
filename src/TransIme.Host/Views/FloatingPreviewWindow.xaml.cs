@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using TransIme.Core.StateMachine;
@@ -15,6 +17,11 @@ public partial class FloatingPreviewWindow : Window
     private static readonly SolidColorBrush ReadyBgBrush = CreateFrozenBrush(0x1B, 0x33, 0x28);
     private static readonly SolidColorBrush ReadyBorderBrush = CreateFrozenBrush(0x3F, 0xB9, 0x50);
     private static readonly SolidColorBrush ReadyTextBrush = CreateFrozenBrush(0x7E, 0xE7, 0x87);
+    private static readonly SolidColorBrush ActiveCandBgBrush = CreateFrozenBrush(0x1F, 0x6F, 0xEB);
+    private static readonly SolidColorBrush InactiveCandBgBrush = CreateFrozenBrush(0x26, 0x2D, 0x3B);
+    private static readonly SolidColorBrush ActiveCandTextBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush InactiveCandTextBrush = CreateFrozenBrush(0xE6, 0xED, 0xF3);
+    private static readonly SolidColorBrush CandIndexBrush = CreateFrozenBrush(0x8B, 0x98, 0xB0);
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
@@ -64,20 +71,28 @@ public partial class FloatingPreviewWindow : Window
 
     public void ShowModeToast(bool isEnglishMode, int caretX, int caretY, int caretH)
     {
+        ShowStatusToast(
+            isEnglishMode ? "英 · 英文直出模式" : "中 · 中文输入模式",
+            isEnglishMode ? "EN" : "中",
+            isEnglishMode
+                ? "当前可直接输入英文与符号（再按 Shift 或 Ctrl+Space 切回中文）"
+                : "默认输出中文上屏 · 按 Tab 译英后空格上屏（Ctrl+. 切标点 · Ctrl+Shift+E 切草稿模式）",
+            caretX, caretY, caretH);
+    }
+
+    public void ShowStatusToast(string title, string badge, string detail, int caretX, int caretY, int caretH)
+    {
         _showingModeToast = true;
         _toastTimer.Stop();
 
-        PinyinText.Text = isEnglishMode ? "英 · 英文直出模式" : "中 · 中文译英模式";
-        PhaseText.Text = isEnglishMode ? "EN" : "ZH→EN";
-        CandidatesText.Visibility = Visibility.Collapsed;
-        ChineseDraftText.Text = isEnglishMode
-            ? "当前可直接输入英文与符号（再按 Shift 或 Ctrl+Space 切回中文译英）"
-            : "当前为中文整句译英模式（单击 Shift 或 Ctrl+Space 切换英文直出）";
+        PinyinText.Text = title;
+        PhaseText.Text = badge;
+        CompactHintText.Visibility = Visibility.Collapsed;
+        CandidatesRow.Visibility = Visibility.Collapsed;
+        ChineseDraftBorder.Visibility = Visibility.Visible;
+        ChineseDraftText.Text = detail;
         EnglishPreviewBorder.Visibility = Visibility.Collapsed;
-        ConfirmButton.Visibility = Visibility.Collapsed;
-        RetryButton.Visibility = Visibility.Collapsed;
-        CancelButton.Visibility = Visibility.Collapsed;
-        StatusText.Text = string.Empty;
+        FooterBar.Visibility = Visibility.Collapsed;
 
         if (!IsVisible)
         {
@@ -106,31 +121,76 @@ public partial class FloatingPreviewWindow : Window
 
         _showingModeToast = false;
         _toastTimer.Stop();
-        CancelButton.Visibility = Visibility.Visible;
 
         PinyinText.Text = string.IsNullOrEmpty(snap.PinyinBuffer)
             ? "TransIME"
             : snap.PinyinBuffer;
 
+        bool showChineseDraft = !string.IsNullOrEmpty(snap.ChineseDraft);
+        bool isCompactChineseTyping = snap.Phase == SessionPhase.Composing && !showChineseDraft;
+
+        CompactHintText.Visibility = isCompactChineseTyping ? Visibility.Visible : Visibility.Collapsed;
+
+        CandidatesPanel.Children.Clear();
         if (snap.Candidates.Count > 0)
         {
-            CandidatesText.Visibility = Visibility.Visible;
-            CandidatesText.Text = string.Join("   ", snap.Candidates.Select((c, i) => $"{i + 1}.{c.Text}"));
+            CandidatesRow.Visibility = Visibility.Visible;
+            for (int i = 0; i < snap.Candidates.Count; i++)
+            {
+                int idx = i;
+                bool isSelected = i == snap.SelectedCandidateIndex;
+
+                var itemPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+                itemPanel.Children.Add(new TextBlock
+                {
+                    Text = $"{i + 1}.",
+                    Foreground = isSelected ? ActiveCandTextBrush : CandIndexBrush,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 2, 0)
+                });
+                itemPanel.Children.Add(new TextBlock
+                {
+                    Text = snap.Candidates[i].Text,
+                    Foreground = isSelected ? ActiveCandTextBrush : InactiveCandTextBrush,
+                    FontSize = 14,
+                    FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                var pill = new Border
+                {
+                    Background = isSelected ? ActiveCandBgBrush : InactiveCandBgBrush,
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(7, 3, 7, 3),
+                    Margin = new Thickness(0, 0, 6, 3),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    Child = itemPanel
+                };
+                pill.MouseLeftButtonDown += (_, args) =>
+                {
+                    args.Handled = true;
+                    _stateMachine.RequestSelectCandidateFromUi(idx);
+                };
+                CandidatesPanel.Children.Add(pill);
+            }
         }
         else
         {
-            CandidatesText.Visibility = Visibility.Collapsed;
+            CandidatesRow.Visibility = Visibility.Collapsed;
         }
 
-        ChineseDraftText.Text = string.IsNullOrEmpty(snap.ChineseDraft)
-            ? "（等待选词…）"
-            : snap.ChineseDraft;
+        ChineseDraftBorder.Visibility = showChineseDraft ? Visibility.Visible : Visibility.Collapsed;
+        ChineseDraftText.Text = snap.ChineseDraft;
 
+        string punctTag = snap.IsHalfWidthPunctuation ? " · 半角" : string.Empty;
         PhaseText.Text = snap.Phase switch
         {
-            SessionPhase.Composing => "输入草稿",
+            SessionPhase.Composing => (snap.IsPersistentDraftMode || showChineseDraft)
+                ? $"草稿{punctTag}"
+                : $"中{punctTag}",
             SessionPhase.Translating => $"翻译中 #{snap.ActiveRequestId}",
-            SessionPhase.PreviewReady => "预览就绪",
+            SessionPhase.PreviewReady => "按空格上屏",
             SessionPhase.Error => "翻译失败",
             SessionPhase.ContextInvalidated => "上下文已变更",
             _ => snap.Phase.ToString()
@@ -147,18 +207,20 @@ public partial class FloatingPreviewWindow : Window
             {
                 EnglishPreviewBorder.Background = WarnBgBrush;
                 EnglishPreviewBorder.BorderBrush = WarnBorderBrush;
-                EnglishLabel.Text = "窗口/光标已变更（已拦截自动上屏 · 按 Enter 重新绑定）";
+                EnglishLabel.Text = "窗口/光标已变更（已拦截自动上屏 · 按 空格/Enter 重新绑定）";
                 EnglishLabel.Foreground = WarnTextBrush;
             }
             else
             {
                 EnglishPreviewBorder.Background = ReadyBgBrush;
                 EnglishPreviewBorder.BorderBrush = ReadyBorderBrush;
-                EnglishLabel.Text = "英文预览（按 Enter 确认上屏）";
+                EnglishLabel.Text = "英文预览（按 空格 确认上屏 · Tab 重译）";
                 EnglishLabel.Foreground = ReadyTextBrush;
             }
         }
 
+        FooterBar.Visibility = isCompactChineseTyping ? Visibility.Collapsed : Visibility.Visible;
+        CancelButton.Visibility = Visibility.Visible;
         ConfirmButton.Visibility = snap.Phase is SessionPhase.PreviewReady or SessionPhase.ContextInvalidated
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -196,5 +258,15 @@ public partial class FloatingPreviewWindow : Window
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
         _stateMachine.RequestCancelFromUi();
+    }
+
+    private void PrevPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        _stateMachine.RequestPageFromUi(next: false);
+    }
+
+    private void NextPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        _stateMachine.RequestPageFromUi(next: true);
     }
 }

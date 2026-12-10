@@ -83,6 +83,7 @@ STDMETHODIMP TextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
 
 STDMETHODIMP TextService::Deactivate() {
     m_asciiMode = false;
+    m_lastKeyWasDigit = false;
     UpdatePollTimer(false);
     UninitMessageWindow();
     UnadviseTextEditSink();
@@ -263,6 +264,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* pdimFocus, ITfDocumentMgr* 
     AdviseTextEditSink(pdimFocus);
     ++m_contextVersion;
     m_lastCaretQueryTick = 0;
+    m_lastKeyWasDigit = false;
     uint64_t hwnd = reinterpret_cast<uint64_t>(GetFocus());
     HostResponse resp = m_pipeClient.SendContextChanged(m_contextVersion, hwnd, "focus_changed");
     SyncStateFromResponse(resp);
@@ -440,14 +442,40 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
 
     bool shift = IsKeyPressed(VK_SHIFT);
     bool isCtrlSpaceToggle = ctrl && !shift && !alt && (vk == VK_SPACE);
-    bool isPlainLetter = !ctrl && !alt && (vk >= 'A' && vk <= 'Z');
+    bool isCtrlPeriodToggle = !m_asciiMode && ctrl && !shift && !alt && (vk == VK_OEM_PERIOD);
+    bool isDraftModeToggle = !m_asciiMode && ctrl && shift && !alt && (vk == 'E');
+    bool isPlainLetter = !ctrl && !alt && !shift && (vk >= 'A' && vk <= 'Z');
+    bool isIdleDigit = !ctrl && !alt && !shift &&
+        ((vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9));
+    bool isIdleChinesePunct = false;
+    if (!ctrl && !alt) {
+        if (!shift) {
+            isIdleChinesePunct = (vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD || vk == VK_OEM_1 ||
+                                  vk == VK_OEM_7 || vk == VK_OEM_4 || vk == VK_OEM_6 || vk == VK_OEM_5);
+        } else {
+            isIdleChinesePunct = (vk == VK_OEM_COMMA || vk == VK_OEM_PERIOD || vk == VK_OEM_2 ||
+                                  vk == VK_OEM_1 || vk == VK_OEM_7 || vk == VK_OEM_MINUS ||
+                                  vk == '0' || vk == '1' || vk == '4' || vk == '6' || vk == '9');
+        }
+    }
 
     // Hot-path optimization: zero TSF EditSession & zero IPC when in English mode or Idle on non-composing keys!
     if (m_asciiMode && !isCtrlSpaceToggle) {
+        m_lastKeyWasDigit = false;
         return S_OK;
     }
-    if (!m_sessionActive && !isPlainLetter && !isCtrlSpaceToggle) {
-        return S_OK;
+    if (!m_sessionActive) {
+        // Smart half-width '.' or ':' right after a digit (e.g., 3.14, 19:30)
+        if (m_lastKeyWasDigit && !ctrl && !alt &&
+            ((!shift && vk == VK_OEM_PERIOD) || (shift && vk == VK_OEM_1))) {
+            m_lastKeyWasDigit = false;
+            return S_OK;
+        }
+        if (!isPlainLetter && !isIdleChinesePunct && !isCtrlSpaceToggle && !isCtrlPeriodToggle && !isDraftModeToggle) {
+            m_lastKeyWasDigit = isIdleDigit;
+            return S_OK;
+        }
+        m_lastKeyWasDigit = false;
     }
 
     uint32_t scan = static_cast<uint32_t>((lParam >> 16) & 0xFF);

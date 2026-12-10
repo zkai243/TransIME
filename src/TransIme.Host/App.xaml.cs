@@ -151,6 +151,11 @@ public partial class App : System.Windows.Application
             Dispatcher.BeginInvoke(() => _floatingWindow.ShowModeToast(isEnglish, cx, cy, ch));
         };
 
+        _stateMachine.StatusToastRequested += (title, badge, detail, cx, cy, ch) =>
+        {
+            Dispatcher.BeginInvoke(() => _floatingWindow.ShowStatusToast(title, badge, detail, cx, cy, ch));
+        };
+
         _stateMachine.LogEvent += Log;
         _pipeServer.LogEvent += Log;
 

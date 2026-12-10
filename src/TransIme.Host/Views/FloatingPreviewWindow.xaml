@@ -10,48 +10,81 @@
         Focusable="False"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
-        MaxWidth="520"
-        MinWidth="340">
+        MaxWidth="540"
+        MinWidth="260">
     <Border Background="#F21E2430"
             BorderBrush="#4C8EDA"
             BorderThickness="1.5"
             CornerRadius="10"
-            Padding="12,10"
+            Padding="12,9"
             Margin="6">
         <Border.Effect>
             <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.4" Color="Black"/>
         </Border.Effect>
         <StackPanel>
             <!-- Header: Pinyin & Phase Badge -->
-            <DockPanel LastChildFill="False" Margin="0,0,0,6">
+            <DockPanel LastChildFill="False" Margin="0,0,0,5">
                 <TextBlock x:Name="PinyinText"
                            Foreground="#8CC2FF"
                            FontSize="14"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"/>
-                <Border x:Name="PhaseBadge"
-                        DockPanel.Dock="Right"
-                        Background="#2A3A52"
-                        CornerRadius="4"
-                        Padding="6,2">
-                    <TextBlock x:Name="PhaseText"
-                               Foreground="#DCE8F8"
-                               FontSize="11"
-                               Text="Composing"/>
-                </Border>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="CompactHintText"
+                               Text="Tab 译英"
+                               Foreground="#6E7B91"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               Margin="8,0,6,0"
+                               Visibility="Collapsed"/>
+                    <Border x:Name="PhaseBadge"
+                            Background="#2A3A52"
+                            CornerRadius="4"
+                            Padding="6,2">
+                        <TextBlock x:Name="PhaseText"
+                                   Foreground="#DCE8F8"
+                                   FontSize="11"
+                                   Text="中文"/>
+                    </Border>
+                </StackPanel>
             </DockPanel>
 
-            <!-- Candidates Row -->
-            <TextBlock x:Name="CandidatesText"
-                       Foreground="#E6EDF3"
-                       FontSize="14"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,6"/>
+            <!-- Clickable Highlighted Candidates Row -->
+            <DockPanel x:Name="CandidatesRow" Margin="0,0,0,2" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Button x:Name="PrevPageButton"
+                            Content="‹"
+                            Focusable="False"
+                            ToolTip="上一页 (- / PageUp)"
+                            Width="22" Height="22"
+                            Padding="0,-2,0,0"
+                            FontSize="14"
+                            Background="#262D3B"
+                            Foreground="#9DA7B3"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            Click="PrevPageButton_Click"/>
+                    <Button x:Name="NextPageButton"
+                            Content="›"
+                            Focusable="False"
+                            ToolTip="下一页 (= / PageDown)"
+                            Width="22" Height="22"
+                            Margin="3,0,0,0"
+                            Padding="0,-2,0,0"
+                            FontSize="14"
+                            Background="#262D3B"
+                            Foreground="#9DA7B3"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            Click="NextPageButton_Click"/>
+                </StackPanel>
+                <WrapPanel x:Name="CandidatesPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
+            </DockPanel>
 
             <!-- Chinese Draft Box -->
-            <Border Background="#262D3B" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+            <Border x:Name="ChineseDraftBorder" Background="#262D3B" CornerRadius="6" Padding="8,6" Margin="0,4,0,6" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="中文草稿（未上屏）" Foreground="#8B98B0" FontSize="10.5"/>
+                    <TextBlock Text="中文原文" Foreground="#8B98B0" FontSize="10.5"/>
                     <TextBlock x:Name="ChineseDraftText"
                                Foreground="#FFFFFF"
                                FontSize="15"
@@ -71,7 +104,7 @@
                     Margin="0,0,0,6"
                     Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="EnglishLabel" Text="英文预览（按 Enter 确认上屏）" Foreground="#7EE787" FontSize="10.5"/>
+                    <TextBlock x:Name="EnglishLabel" Text="英文预览（按 空格 确认上屏）" Foreground="#7EE787" FontSize="10.5"/>
                     <TextBlock x:Name="EnglishPreviewText"
                                Foreground="#FFFFFF"
                                FontSize="15"
@@ -81,8 +114,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Status & Action Bar -->
-            <DockPanel Margin="0,2,0,0">
+            <!-- Status & Action Bar (hidden during compact normal Chinese typing) -->
+            <DockPanel x:Name="FooterBar" Margin="0,2,0,0" Visibility="Collapsed">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="ConfirmButton"
                             Content="确认上屏"

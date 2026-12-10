@@ -25,4 +25,7 @@ public sealed record TranslationSessionSnapshot(
     int CaretX,
     int CaretY,
     int CaretHeight,
-    bool IsVisible);
+    bool IsVisible,
+    int SelectedCandidateIndex = 0,
+    bool IsPersistentDraftMode = false,
+    bool IsHalfWidthPunctuation = false);

@@ -542,19 +542,19 @@
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="1 – 5" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="1" Grid.Column="1" Text="拼音选词，中文暂存在草稿区，不会提前写入目标应用" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="拼音选词并直接上屏中文（与常规中文输入法一致），Enter 直接上屏拼音" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Tab" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock x:Name="TranslateKeyCapText" Text="Tab" Style="{StaticResource KeyText}"/></Border>
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Enter" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="将整句中文翻译为英文预览" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="输入拼音后按快捷键翻译为英文预览（可在「输入方案」自定义）" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Enter" Style="{StaticResource KeyText}"/></Border>
-                                    <Border Style="{StaticResource KeyCap}"><TextBlock x:Name="DirectChineseKeyCapText" Text="Shift + Enter" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Space" Style="{StaticResource KeyText}"/></Border>
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift" Style="{StaticResource KeyText}"/></Border>
                                 </StackPanel>
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="确认英文上屏 / 纯中文原文直接上屏（不翻译）；单击 Shift 切换英文直出" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="英文预览就绪后按空格确认上屏（Enter 亦可）；单击 Shift 切换英文直出" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,0,12"/>
 
                                 <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal">
                                     <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + D" Style="{StaticResource KeyText}"/></Border>
@@ -668,20 +668,21 @@
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="纯中文原文直出快捷键" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
-                            <TextBlock Text="打完中文草稿后按此快捷键，直接将中文原文写入目标应用（不触发翻译），修改后无需重启即时生效。"
+                            <TextBlock Text="中译英翻译快捷键" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+                            <TextBlock Text="默认情况下按空格 / 1–5 直接输出中文上屏。输入拼音后按此快捷键（或 Ctrl + Enter）才触发译英预览，再按空格将英文上屏。"
                                        Style="{StaticResource Hint}" Margin="0,0,0,12"/>
                             <WrapPanel VerticalAlignment="Center">
-                                <ComboBox x:Name="DirectZhModCombo" Width="130" Margin="0,0,10,0" Padding="8,6">
+                                <ComboBox x:Name="TranslateModCombo" Width="130" Margin="0,0,10,0" Padding="8,6">
+                                    <ComboBoxItem Content="无（单键）" Tag="0"/>
                                     <ComboBoxItem Content="Shift" Tag="4"/>
                                     <ComboBoxItem Content="Ctrl" Tag="2"/>
                                     <ComboBoxItem Content="Ctrl + Shift" Tag="6"/>
                                 </ComboBox>
                                 <TextBlock Text="+" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#8B949E" FontWeight="Bold"/>
-                                <ComboBox x:Name="DirectZhKeyCombo" Width="100" Margin="0,0,12,0" Padding="8,6"/>
-                                <Button Content="应用快捷键" Style="{StaticResource AccentButton}" Click="ApplyDirectChineseHotkey_Click"/>
+                                <ComboBox x:Name="TranslateKeyCombo" Width="100" Margin="0,0,12,0" Padding="8,6"/>
+                                <Button Content="应用快捷键" Style="{StaticResource AccentButton}" Click="ApplyTranslateHotkey_Click"/>
                             </WrapPanel>
-                            <TextBlock x:Name="DirectZhHotkeyMessageText" FontSize="12" Foreground="#7EE787" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="TranslateHotkeyMessageText" FontSize="12" Foreground="#7EE787" Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -689,13 +690,18 @@
                         <StackPanel>
                             <TextBlock Text="输入小贴士" Style="{StaticResource CardTitle}" Margin="0,0,0,10"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="-" Style="{StaticResource KeyText}"/></Border>
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="=" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="拼音输入时翻页候选词" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="- / =" Style="{StaticResource KeyText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="↑ ↓ ← →" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="翻页候选词（亦支持 PageUp/PageDown）或移动高亮候选，Enter 直接上屏拼音" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + ." Style="{StaticResource KeyText}"/></Border>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Ctrl + Shift + E" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="切换中/英文标点；切换「整句译英草稿模式」（支持多句带标点累积后整句译英）" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Backspace" Style="{StaticResource KeyText}"/></Border>
-                                <TextBlock Text="标点会自动转为中文标点留在草稿区，可随时退格删除" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Border Style="{StaticResource KeyCap}"><TextBlock Text="Shift + 字母" Style="{StaticResource KeyText}"/></Border>
+                                <TextBlock Text="直接输出大写英文；数字后紧跟 . 或 : 自动输出半角（如 3.14、19:30）" VerticalAlignment="Center" Margin="4,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

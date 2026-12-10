@@ -81,6 +81,7 @@ private:
     bool m_sessionActive = false;
     bool m_asciiMode = false;
     bool m_shiftTapCandidate = false;
+    bool m_lastKeyWasDigit = false;
 
     ULONGLONG m_lastCaretQueryTick = 0;
     int m_cachedCaretX = 200;

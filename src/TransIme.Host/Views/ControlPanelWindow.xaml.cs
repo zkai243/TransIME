@@ -112,16 +112,17 @@ public partial class ControlPanelWindow : Window
             HotkeyKeyCombo.Items.Add(new ComboBoxItem { Content = $"F{f}", Tag = ((uint)(0x6F + f)).ToString() });
         }
 
-        DirectZhKeyCombo.Items.Clear();
-        DirectZhKeyCombo.Items.Add(new ComboBoxItem { Content = "Enter", Tag = "13" });
-        DirectZhKeyCombo.Items.Add(new ComboBoxItem { Content = "Space", Tag = "32" });
+        TranslateKeyCombo.Items.Clear();
+        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Tab", Tag = "9" });
+        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Enter", Tag = "13" });
+        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Space", Tag = "32" });
         for (char c = 'A'; c <= 'Z'; c++)
         {
-            DirectZhKeyCombo.Items.Add(new ComboBoxItem { Content = c.ToString(), Tag = ((uint)c).ToString() });
+            TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = c.ToString(), Tag = ((uint)c).ToString() });
         }
         for (int f = 1; f <= 12; f++)
         {
-            DirectZhKeyCombo.Items.Add(new ComboBoxItem { Content = $"F{f}", Tag = ((uint)(0x6F + f)).ToString() });
+            TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = $"F{f}", Tag = ((uint)(0x6F + f)).ToString() });
         }
     }
 
@@ -141,29 +142,29 @@ public partial class ControlPanelWindow : Window
             if (item.Tag?.ToString() == vkTag) { HotkeyKeyCombo.SelectedItem = item; break; }
         }
 
-        string zhModTag = _settings.DirectChineseModifiers.ToString();
-        DirectZhModCombo.SelectedIndex = 0; // Shift
-        foreach (ComboBoxItem item in DirectZhModCombo.Items)
+        string trModTag = _settings.TranslateModifiers.ToString();
+        TranslateModCombo.SelectedIndex = 0; // None
+        foreach (ComboBoxItem item in TranslateModCombo.Items)
         {
-            if (item.Tag?.ToString() == zhModTag) { DirectZhModCombo.SelectedItem = item; break; }
+            if (item.Tag?.ToString() == trModTag) { TranslateModCombo.SelectedItem = item; break; }
         }
 
-        string zhVkTag = _settings.DirectChineseVk.ToString();
-        DirectZhKeyCombo.SelectedIndex = 0; // Enter
-        foreach (ComboBoxItem item in DirectZhKeyCombo.Items)
+        string trVkTag = _settings.TranslateVk.ToString();
+        TranslateKeyCombo.SelectedIndex = 0; // Tab
+        foreach (ComboBoxItem item in TranslateKeyCombo.Items)
         {
-            if (item.Tag?.ToString() == zhVkTag) { DirectZhKeyCombo.SelectedItem = item; break; }
+            if (item.Tag?.ToString() == trVkTag) { TranslateKeyCombo.SelectedItem = item; break; }
         }
 
-        string zhLabel = GlobalHotkeyManager.FormatHotkey(_settings.DirectChineseModifiers, _settings.DirectChineseVk);
-        DirectChineseKeyCapText.Text = zhLabel;
-        DirectZhHotkeyMessageText.Text = $"当前已生效：{zhLabel}";
+        string trLabel = GlobalHotkeyManager.FormatHotkey(_settings.TranslateModifiers, _settings.TranslateVk);
+        TranslateKeyCapText.Text = trLabel;
+        TranslateHotkeyMessageText.Text = $"当前已生效：{trLabel}（同时支持 Ctrl + Enter）";
     }
 
-    private void ApplyDirectChineseHotkey_Click(object sender, RoutedEventArgs e)
+    private void ApplyTranslateHotkey_Click(object sender, RoutedEventArgs e)
     {
-        if (DirectZhModCombo.SelectedItem is not ComboBoxItem modItem ||
-            DirectZhKeyCombo.SelectedItem is not ComboBoxItem keyItem)
+        if (TranslateModCombo.SelectedItem is not ComboBoxItem modItem ||
+            TranslateKeyCombo.SelectedItem is not ComboBoxItem keyItem)
         {
             return;
         }
@@ -171,21 +172,26 @@ public partial class ControlPanelWindow : Window
         uint mods = uint.Parse(modItem.Tag!.ToString()!);
         uint vk = uint.Parse(keyItem.Tag!.ToString()!);
 
-        // Prevent accidental conflict with Ctrl+Space (English direct mode toggle)
+        // Prevent accidental conflicts with normal typing or EN/ZH toggle
+        if (mods == 0 && (vk == 0x20 || vk == 0x0D || (vk >= 'A' && vk <= 'Z')))
+        {
+            TranslateHotkeyMessageText.Text = "空格、回车和字母键用于正常打字，单键请使用 Tab 或 F1–F12，或搭配 Ctrl / Shift 使用。";
+            return;
+        }
         if (mods == GlobalHotkeyManager.MOD_CONTROL && vk == 0x20)
         {
-            DirectZhHotkeyMessageText.Text = "Ctrl + Space 已用于切换中/英直出模式，请选择其他组合（如 Shift + Enter 或 Ctrl + Shift + Enter）。";
+            TranslateHotkeyMessageText.Text = "Ctrl + Space 已用于切换中/英直出模式，请选择其他组合（如 Tab、Ctrl + Enter 或 Shift + Enter）。";
             return;
         }
 
-        _settings.DirectChineseModifiers = mods;
-        _settings.DirectChineseVk = vk;
+        _settings.TranslateModifiers = mods;
+        _settings.TranslateVk = vk;
         _settingsStore.Save(_settings);
 
         string label = GlobalHotkeyManager.FormatHotkey(mods, vk);
-        DirectChineseKeyCapText.Text = label;
-        DirectZhHotkeyMessageText.Text = $"已保存并立即生效：{label}";
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated direct Chinese commit shortcut -> {label}");
+        TranslateKeyCapText.Text = label;
+        TranslateHotkeyMessageText.Text = $"已保存并立即生效：{label}（同时支持 Ctrl + Enter）";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translate shortcut -> {label}");
     }
 
     private void ApplySelectionHotkey_Click(object sender, RoutedEventArgs e)

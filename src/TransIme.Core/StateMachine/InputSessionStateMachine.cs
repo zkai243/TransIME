@@ -23,10 +23,19 @@ public sealed class InputSessionStateMachine : IDisposable
     private const uint VK_RETURN = 0x0D;
     private const uint VK_ESCAPE = 0x1B;
     private const uint VK_SPACE = 0x20;
+    private const uint VK_PRIOR = 0x21;      // PageUp
+    private const uint VK_NEXT = 0x22;       // PageDown
+    private const uint VK_LEFT = 0x25;
+    private const uint VK_UP = 0x26;
+    private const uint VK_RIGHT = 0x27;
+    private const uint VK_DOWN = 0x28;
     private const uint VK_0 = 0x30;
     private const uint VK_9 = 0x39;
     private const uint VK_A = 0x41;
+    private const uint VK_E = 0x45;
     private const uint VK_Z = 0x5A;
+    private const uint VK_NUMPAD0 = 0x60;
+    private const uint VK_NUMPAD9 = 0x69;
     private const uint VK_OEM_1 = 0xBA;      // ; :
     private const uint VK_OEM_PLUS = 0xBB;   // = +
     private const uint VK_OEM_COMMA = 0xBC;  // , <
@@ -46,6 +55,13 @@ public sealed class InputSessionStateMachine : IDisposable
 
     private SessionPhase _phase = SessionPhase.Idle;
     private bool _isEnglishDirectMode;
+    private bool _isTranslationDraftMode;
+    private bool _isPersistentDraftMode;
+    private bool _isHalfWidthPunctuation;
+    private bool _lastIdleKeyWasDigit;
+    private int _selectedCandidateIndex;
+    private bool _nextOpenDoubleQuote = true;
+    private bool _nextOpenSingleQuote = true;
     private string _chineseDraft = string.Empty;
     private string _englishPreview = string.Empty;
     private string _statusMessage = string.Empty;
@@ -67,11 +83,22 @@ public sealed class InputSessionStateMachine : IDisposable
 
     public event Action<TranslationSessionSnapshot>? SnapshotChanged;
     public event Action<bool, int, int, int>? ModeToggled;
+    public event Action<string, string, string, int, int, int>? StatusToastRequested;
     public event Action<string>? LogEvent;
 
     public bool IsEnglishDirectMode
     {
         get { lock (_sync) return _isEnglishDirectMode; }
+    }
+
+    public bool IsHalfWidthPunctuation
+    {
+        get { lock (_sync) return _isHalfWidthPunctuation; }
+    }
+
+    public bool IsPersistentDraftMode
+    {
+        get { lock (_sync) return _isPersistentDraftMode; }
     }
 
     private sealed record PendingCommitItem(long RequestId, long ExpectedContextVersion, ulong ExpectedHwnd, string Text);
@@ -98,6 +125,20 @@ public sealed class InputSessionStateMachine : IDisposable
         if (req.Alt) return false;
         uint mods = _settingsAccessor?.Invoke().DirectChineseModifiers ?? 0x0004u; // default Shift
         uint vk = _settingsAccessor?.Invoke().DirectChineseVk ?? VK_RETURN;      // default Enter
+        bool needCtrl = (mods & 0x0002u) != 0;
+        bool needShift = (mods & 0x0004u) != 0;
+        return req.VkCode == vk && req.Ctrl == needCtrl && req.Shift == needShift;
+    }
+
+    private bool MatchesTranslateShortcut(TsfRequest req)
+    {
+        if (req.Alt) return false;
+
+        // Built-in secondary convenience shortcut: Ctrl + Enter
+        if (req.VkCode == VK_RETURN && req.Ctrl && !req.Shift) return true;
+
+        uint mods = _settingsAccessor?.Invoke().TranslateModifiers ?? 0x0000u; // default None
+        uint vk = _settingsAccessor?.Invoke().TranslateVk ?? VK_TAB;           // default Tab
         bool needCtrl = (mods & 0x0002u) != 0;
         bool needShift = (mods & 0x0004u) != 0;
         return req.VkCode == vk && req.Ctrl == needCtrl && req.Shift == needShift;
@@ -254,6 +295,62 @@ public sealed class InputSessionStateMachine : IDisposable
         NotifySnapshot();
     }
 
+    public void RequestSelectCandidateFromUi(int index)
+    {
+        TranslationSessionSnapshot? snapshot = null;
+        lock (_sync)
+        {
+            if (_phase != SessionPhase.Composing || string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            {
+                return;
+            }
+
+            var selected = _inputEngine.SelectCandidate(index);
+            _selectedCandidateIndex = 0;
+            if (!string.IsNullOrEmpty(selected))
+            {
+                InvalidateInFlightTranslationLocked();
+                _englishPreview = string.Empty;
+                _chineseDraft += selected;
+            }
+
+            if (!IsDraftAccumulationActiveLocked() && string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            {
+                if (!string.IsNullOrEmpty(_chineseDraft))
+                {
+                    long reqId = ++_nextRequestId;
+                    _lastCommittedRequestId = reqId;
+                    _pendingCommit = new PendingCommitItem(reqId, _currentContextVersion, _currentHwnd, _chineseDraft);
+                    LogLocked($"Queued UI candidate commit req#{reqId} ctx=v{_currentContextVersion} len={_chineseDraft.Length}");
+                }
+                ResetSessionToIdleLocked();
+            }
+            snapshot = CreateSnapshotLocked();
+        }
+
+        if (snapshot != null)
+        {
+            SnapshotChanged?.Invoke(snapshot);
+        }
+    }
+
+    public void RequestPageFromUi(bool next)
+    {
+        lock (_sync)
+        {
+            if (_phase != SessionPhase.Composing || string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            {
+                return;
+            }
+            if (next) _inputEngine.PageNext();
+            else _inputEngine.PagePrev();
+            _selectedCandidateIndex = 0;
+        }
+        NotifySnapshot();
+    }
+
+    private bool IsDraftAccumulationActiveLocked() => _isTranslationDraftMode || _isPersistentDraftMode;
+
     private HostReply HandlePollCommit(TsfRequest req)
     {
         lock (_sync)
@@ -306,7 +403,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 !IsBoundContextMatchLocked(req.ContextVersion, req.Hwnd))
             {
                 _phase = SessionPhase.ContextInvalidated;
-                _statusMessage = $"窗口或光标已变化 ({req.Reason})，已暂停自动上屏；按 Enter 重新绑定并确认，或按 Esc 取消";
+                _statusMessage = $"窗口或光标已变化 ({req.Reason})，已暂停自动上屏；按 空格/Enter 重新绑定并确认，或按 Esc 取消";
                 changed = true;
                 LogLocked($"Context invalidated ({req.Reason}): bound=v{_boundContextVersion}, now=v{req.ContextVersion}");
             }
@@ -329,6 +426,7 @@ public sealed class InputSessionStateMachine : IDisposable
         bool shouldNotify = false;
         bool didToggleMode = false;
         bool newEnglishMode = false;
+        (string Title, string Badge, string Detail)? toast = null;
         int toastX = 200, toastY = 200, toastH = 24;
         HostReply reply;
 
@@ -345,6 +443,9 @@ public sealed class InputSessionStateMachine : IDisposable
 
             // Ctrl + Space toggles Chinese/English mode universally (even without Shift-tap TSF update)
             bool isCtrlSpaceToggle = req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_SPACE;
+            bool isCtrlPeriodToggle = !_isEnglishDirectMode && req.Ctrl && !req.Alt && !req.Shift && req.VkCode == VK_OEM_PERIOD;
+            bool isDraftModeToggle = !_isEnglishDirectMode && req.Ctrl && req.Shift && !req.Alt && req.VkCode == VK_E;
+
             if (isCtrlSpaceToggle)
             {
                 if (!commitMutation)
@@ -352,6 +453,7 @@ public sealed class InputSessionStateMachine : IDisposable
                     return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
                 }
 
+                _lastIdleKeyWasDigit = false;
                 reply = ToggleEnglishModeLocked(req.ContextVersion);
                 didToggleMode = true;
                 newEnglishMode = _isEnglishDirectMode;
@@ -359,6 +461,43 @@ public sealed class InputSessionStateMachine : IDisposable
                 toastY = _caretY;
                 toastH = _caretHeight;
                 shouldNotify = true;
+            }
+            else if (isCtrlPeriodToggle)
+            {
+                if (!commitMutation)
+                {
+                    return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+                }
+
+                _isHalfWidthPunctuation = !_isHalfWidthPunctuation;
+                _lastIdleKeyWasDigit = false;
+                LogLocked($"Toggled punctuation mode -> {(_isHalfWidthPunctuation ? "Half-width (EN)" : "Full-width (ZH)")}");
+                toast = _isHalfWidthPunctuation
+                    ? ("标点 · 英文半角标点", ".,", "当前中文模式下输出英文半角标点（Ctrl + . 切回中文全角）")
+                    : ("标点 · 中文全角标点", "。，", "当前中文模式下输出中文全角标点（Ctrl + . 切换英文半角）");
+                toastX = _caretX;
+                toastY = _caretY;
+                toastH = _caretHeight;
+                reply = new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+            }
+            else if (isDraftModeToggle)
+            {
+                if (!commitMutation)
+                {
+                    return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
+                }
+
+                _isPersistentDraftMode = !_isPersistentDraftMode;
+                _lastIdleKeyWasDigit = false;
+                LogLocked($"Toggled persistent draft mode -> {_isPersistentDraftMode}");
+                toast = _isPersistentDraftMode
+                    ? ("模式 · 整句译英草稿模式", "草稿", "中文与标点将累积在草稿区，按 Tab 整句译英后空格上屏（Ctrl+Shift+E 退出）")
+                    : ("模式 · 默认中文输入模式", "中", "按空格 / 1–5 直接上屏中文，按 Tab 译英后空格上屏（Ctrl+Shift+E 切草稿模式）");
+                toastX = _caretX;
+                toastY = _caretY;
+                toastH = _caretHeight;
+                shouldNotify = _phase != SessionPhase.Idle;
+                reply = new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
             }
             else if (_isEnglishDirectMode)
             {
@@ -368,43 +507,98 @@ public sealed class InputSessionStateMachine : IDisposable
             else
             {
                 bool isDirectChineseCommit = MatchesDirectChineseShortcut(req);
-                bool isLetter = !req.Ctrl && !req.Alt && req.VkCode >= VK_A && req.VkCode <= VK_Z;
+                bool isTriggerTranslate = MatchesTranslateShortcut(req);
+                if (isTriggerTranslate)
+                {
+                    // Translate shortcut takes priority if user configured the same combo
+                    isDirectChineseCommit = false;
+                }
+                bool isPlainLowerLetter = !req.Ctrl && !req.Alt && !req.Shift && req.VkCode >= VK_A && req.VkCode <= VK_Z;
+                bool isAnyLetter = !req.Ctrl && !req.Alt && req.VkCode >= VK_A && req.VkCode <= VK_Z;
                 bool isDigit1To5 = !req.Ctrl && !req.Alt && !req.Shift && req.VkCode >= (VK_0 + 1) && req.VkCode <= (VK_0 + 5);
-                string? symbolText = (!req.Ctrl && !req.Alt) ? MapSymbolKey(req.VkCode, req.Shift) : null;
-                bool isTriggerTranslate =
-                    !isDirectChineseCommit &&
-                    ((req.VkCode == VK_TAB && !req.Ctrl && !req.Alt) ||
-                     (req.VkCode == VK_RETURN && req.Ctrl && !req.Alt));
+                bool isIdleDigit = !req.Ctrl && !req.Alt && !req.Shift &&
+                    ((req.VkCode >= VK_0 && req.VkCode <= VK_9) || (req.VkCode >= VK_NUMPAD0 && req.VkCode <= VK_NUMPAD9));
+                bool isNavigationKey = !req.Ctrl && !req.Alt &&
+                    (req.VkCode == VK_UP || req.VkCode == VK_DOWN || req.VkCode == VK_LEFT || req.VkCode == VK_RIGHT ||
+                     req.VkCode == VK_PRIOR || req.VkCode == VK_NEXT);
+                string? symbolText = (!req.Ctrl && !req.Alt) ? MapSymbolKey(req.VkCode, req.Shift, commitMutation && _phase != SessionPhase.Idle) : null;
 
-                // When Idle: only capture ASCII letters (without Ctrl/Alt) to start Pinyin composing.
+                // When Idle: capture plain lowercase letters to start Pinyin composing (Shift+A passes through as uppercase 'A'!),
+                // or full-width Chinese punctuation for instant commit (with smart half-width '.'/':' after digits).
                 if (_phase == SessionPhase.Idle)
                 {
-                    if (!isLetter)
+                    if (isPlainLowerLetter)
                     {
-                        return new HostReply { EatKey = false, SessionActive = false };
-                    }
+                        if (!commitMutation)
+                        {
+                            return new HostReply { EatKey = true, SessionActive = true };
+                        }
 
-                    if (!commitMutation)
+                        _lastIdleKeyWasDigit = false;
+                        char ch = (char)('a' + (req.VkCode - VK_A));
+                        _inputEngine.FeedAsciiLetter(ch);
+                        _selectedCandidateIndex = 0;
+                        _isTranslationDraftMode = false;
+                        _phase = SessionPhase.Composing;
+                        _statusMessage = _isPersistentDraftMode
+                            ? "整句草稿模式 · 空格选词入草稿 · Tab 整句译英 · Ctrl+Shift+E 退出"
+                            : "空格/1-5 上屏中文 · Enter 上屏拼音 · Tab 译英";
+                        shouldNotify = true;
+                        reply = new HostReply { EatKey = true, SessionActive = true };
+                    }
+                    else
                     {
-                        return new HostReply { EatKey = true, SessionActive = true };
-                    }
+                        // Smart half-width '.' or ':' immediately after a digit (e.g., 3.14, 19:30)
+                        bool isSmartHalfWidthAfterDigit = _lastIdleKeyWasDigit && !req.Ctrl && !req.Alt &&
+                            ((!req.Shift && req.VkCode == VK_OEM_PERIOD) || (req.Shift && req.VkCode == VK_OEM_1));
 
-                    char ch = (char)('a' + (req.VkCode - VK_A));
-                    _inputEngine.FeedAsciiLetter(ch);
-                    _phase = SessionPhase.Composing;
-                    _statusMessage = "拼音输入中 · 空格/1-5选词 · Tab或Ctrl+Enter翻译 · Shift切英文";
-                    shouldNotify = true;
-                    reply = new HostReply { EatKey = true, SessionActive = true };
+                        if (isSmartHalfWidthAfterDigit)
+                        {
+                            if (commitMutation) _lastIdleKeyWasDigit = false;
+                            return new HostReply { EatKey = false, SessionActive = false };
+                        }
+
+                        string? idlePunct = (!req.Ctrl && !req.Alt && !_isHalfWidthPunctuation)
+                            ? MapIdleChinesePunctuation(req.VkCode, req.Shift, commitMutation)
+                            : null;
+                        if (idlePunct == null)
+                        {
+                            if (commitMutation)
+                            {
+                                _lastIdleKeyWasDigit = isIdleDigit;
+                            }
+                            return new HostReply { EatKey = false, SessionActive = false };
+                        }
+
+                        if (!commitMutation)
+                        {
+                            return new HostReply { EatKey = true, SessionActive = false };
+                        }
+
+                        _lastIdleKeyWasDigit = false;
+                        long reqId = ++_nextRequestId;
+                        _lastCommittedRequestId = reqId;
+                        reply = new HostReply
+                        {
+                            EatKey = true,
+                            ShouldCommit = true,
+                            SessionActive = false,
+                            RequestId = reqId,
+                            ContextVersion = req.ContextVersion,
+                            CommitText = idlePunct
+                        };
+                    }
                 }
                 else
                 {
                     // Active session: decide whether to eat the key
                     bool shouldEat =
                         isDirectChineseCommit ||
-                        isLetter ||
-                        isDigit1To5 ||
-                        symbolText != null ||
                         isTriggerTranslate ||
+                        isAnyLetter ||
+                        isDigit1To5 ||
+                        isNavigationKey ||
+                        symbolText != null ||
                         req.VkCode == VK_SPACE ||
                         req.VkCode == VK_BACK ||
                         req.VkCode == VK_RETURN ||
@@ -420,7 +614,8 @@ public sealed class InputSessionStateMachine : IDisposable
                         return new HostReply { EatKey = true, SessionActive = true };
                     }
 
-                    reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isLetter, isDigit1To5, symbolText, isTriggerTranslate);
+                    _lastIdleKeyWasDigit = false;
+                    reply = ProcessActiveKeyMutationLocked(req, isDirectChineseCommit, isAnyLetter, isDigit1To5, isNavigationKey, symbolText, isTriggerTranslate);
                     shouldNotify = true;
                 }
             }
@@ -434,6 +629,10 @@ public sealed class InputSessionStateMachine : IDisposable
         {
             ModeToggled?.Invoke(newEnglishMode, toastX, toastY, toastH);
         }
+        else if (toast.HasValue)
+        {
+            StatusToastRequested?.Invoke(toast.Value.Title, toast.Value.Badge, toast.Value.Detail, toastX, toastY, toastH);
+        }
 
         return reply;
     }
@@ -443,38 +642,21 @@ public sealed class InputSessionStateMachine : IDisposable
         bool isDirectChineseCommit,
         bool isLetter,
         bool isDigit1To5,
+        bool isNavigationKey,
         string? symbolText,
         bool isTriggerTranslate)
     {
         // 0. Direct raw Chinese commit (user-configurable shortcut, default Shift + Enter)
         if (isDirectChineseCommit)
         {
-            if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
-            {
-                var first = _inputEngine.SelectCandidate(0);
-                _chineseDraft += !string.IsNullOrEmpty(first) ? first : _inputEngine.PinyinBuffer;
-                _inputEngine.Clear();
-            }
+            FinalizePinyinBufferToDraftLocked();
 
             if (!string.IsNullOrEmpty(_chineseDraft))
             {
-                long reqId = ++_nextRequestId;
-                long ctxVer = _currentContextVersion;
-                string rawChinese = _chineseDraft;
-                _lastCommittedRequestId = reqId;
-                LogLocked($"Direct Chinese commit req#{reqId} ctx=v{ctxVer} len={rawChinese.Length}");
-                ResetSessionToIdleLocked();
-                return new HostReply
-                {
-                    EatKey = true,
-                    ShouldCommit = true,
-                    SessionActive = false,
-                    RequestId = reqId,
-                    ContextVersion = ctxVer,
-                    CommitText = rawChinese
-                };
+                return CommitTextAndResetLocked(_chineseDraft, "Direct Chinese commit");
             }
 
+            ResetSessionToIdleLocked();
             return new HostReply { EatKey = true, SessionActive = false };
         }
 
@@ -485,33 +667,27 @@ public sealed class InputSessionStateMachine : IDisposable
             return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
         }
 
-        // 2. Trigger translation (Tab or Ctrl+Enter)
+        // 2. Trigger translation (default Tab or Ctrl+Enter, or custom shortcut)
         if (isTriggerTranslate)
         {
-            // Auto-commit first candidate if pinyin buffer is non-empty before translating
-            if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
-            {
-                var first = _inputEngine.SelectCandidate(0);
-                if (!string.IsNullOrEmpty(first))
-                {
-                    _chineseDraft += first;
-                }
-            }
+            FinalizePinyinBufferToDraftLocked();
 
             if (!string.IsNullOrEmpty(_chineseDraft))
             {
+                _isTranslationDraftMode = true;
                 StartTranslationLocked();
             }
             else
             {
-                _statusMessage = "请先输入中文短句再触发翻译";
+                _statusMessage = "请先输入中文再触发翻译";
             }
 
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
-        // 3. Enter key
-        if (req.VkCode == VK_RETURN && !req.Ctrl)
+        // 3. Space or Enter while in translation preview / context invalidated / error / translating
+        bool isConfirmKey = req.VkCode == VK_SPACE || (req.VkCode == VK_RETURN && !req.Ctrl);
+        if (isConfirmKey && _phase is SessionPhase.PreviewReady or SessionPhase.ContextInvalidated or SessionPhase.Error or SessionPhase.Translating)
         {
             if (_phase == SessionPhase.PreviewReady && !string.IsNullOrEmpty(_englishPreview))
             {
@@ -519,7 +695,7 @@ public sealed class InputSessionStateMachine : IDisposable
                 if (!IsBoundContextMatchLocked(_currentContextVersion, _currentHwnd))
                 {
                     _phase = SessionPhase.ContextInvalidated;
-                    _statusMessage = "输入上下文已变化，请再次按 Enter 确认在当前位置上屏";
+                    _statusMessage = "输入上下文已变化，请再次按 空格 或 Enter 确认在当前位置上屏";
                     return new HostReply { EatKey = true, SessionActive = true };
                 }
 
@@ -542,18 +718,18 @@ public sealed class InputSessionStateMachine : IDisposable
                     };
                 }
 
-                // Duplicate Enter ignored cleanly
+                // Duplicate confirm ignored cleanly
                 return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
             }
 
             if (_phase == SessionPhase.ContextInvalidated)
             {
-                // Explicit user re-confirmation binds to the new context + Hwnd; next Enter commits.
+                // Explicit user re-confirmation binds to the new context + Hwnd; next Space/Enter commits.
                 _boundContextVersion = _currentContextVersion;
                 _boundHwnd = _currentHwnd;
                 _phase = SessionPhase.PreviewReady;
-                _statusMessage = "已重新绑定当前输入位置，再次按 Enter 确认上屏";
-                LogLocked($"Context re-bound to v{_boundContextVersion} hwnd=0x{_boundHwnd:X} via Enter.");
+                _statusMessage = "已重新绑定当前输入位置，再次按 空格 或 Enter 确认上屏";
+                LogLocked($"Context re-bound to v{_boundContextVersion} hwnd=0x{_boundHwnd:X}.");
                 return new HostReply { EatKey = true, SessionActive = true };
             }
 
@@ -563,11 +739,31 @@ public sealed class InputSessionStateMachine : IDisposable
                 return new HostReply { EatKey = true, SessionActive = true };
             }
 
-            // In Composing mode: Enter selects raw pinyin or triggers translation if pinyin is empty
+            // Translating: eat Space/Enter to prevent premature leak while waiting for translation
+            return new HostReply { EatKey = true, SessionActive = true };
+        }
+
+        // 4. Enter key in Composing mode
+        if (req.VkCode == VK_RETURN && !req.Ctrl)
+        {
+            if (!IsDraftAccumulationActiveLocked())
+            {
+                // Mainland China IME behavior: Enter commits raw English/pinyin letters immediately
+                string raw = _chineseDraft + _inputEngine.PinyinBuffer;
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    return CommitTextAndResetLocked(raw, "Enter raw pinyin commit");
+                }
+                ResetSessionToIdleLocked();
+                return new HostReply { EatKey = true, SessionActive = false };
+            }
+
+            // In translation draft mode: Enter appends raw pinyin to draft, or triggers translation if pinyin is empty
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
                 _chineseDraft += _inputEngine.PinyinBuffer;
                 _inputEngine.Clear();
+                _selectedCandidateIndex = 0;
                 _statusMessage = "已加入草稿 · 按 Tab 或 Ctrl+Enter 翻译";
             }
             else if (!string.IsNullOrEmpty(_chineseDraft))
@@ -578,15 +774,64 @@ public sealed class InputSessionStateMachine : IDisposable
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
-        // 4. Backspace
+        // 4b. Candidate navigation (Up/Down/Left/Right) and paging (PageUp/PageDown)
+        if (isNavigationKey)
+        {
+            if (_phase == SessionPhase.Composing && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            {
+                int count = _inputEngine.Candidates.Count;
+                if (req.VkCode == VK_NEXT)
+                {
+                    _inputEngine.PageNext();
+                    _selectedCandidateIndex = 0;
+                }
+                else if (req.VkCode == VK_PRIOR)
+                {
+                    _inputEngine.PagePrev();
+                    _selectedCandidateIndex = 0;
+                }
+                else if (req.VkCode == VK_DOWN || req.VkCode == VK_RIGHT)
+                {
+                    if (count > 0)
+                    {
+                        if (_selectedCandidateIndex + 1 < count)
+                        {
+                            _selectedCandidateIndex++;
+                        }
+                        else if (_inputEngine.PageNext())
+                        {
+                            _selectedCandidateIndex = 0;
+                        }
+                    }
+                }
+                else if (req.VkCode == VK_UP || req.VkCode == VK_LEFT)
+                {
+                    if (_selectedCandidateIndex > 0)
+                    {
+                        _selectedCandidateIndex--;
+                    }
+                    else if (_inputEngine.PagePrev())
+                    {
+                        int newCount = _inputEngine.Candidates.Count;
+                        _selectedCandidateIndex = newCount > 0 ? newCount - 1 : 0;
+                    }
+                }
+            }
+            return new HostReply { EatKey = true, SessionActive = true };
+        }
+
+        // 5. Backspace
         if (req.VkCode == VK_BACK)
         {
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
+            _selectedCandidateIndex = 0;
 
             if (_inputEngine.Backspace())
             {
-                _phase = SessionPhase.Composing;
+                _phase = (string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && string.IsNullOrEmpty(_chineseDraft))
+                    ? SessionPhase.Idle
+                    : SessionPhase.Composing;
             }
             else if (_chineseDraft.Length > 0)
             {
@@ -600,83 +845,156 @@ public sealed class InputSessionStateMachine : IDisposable
                 _phase = SessionPhase.Idle;
             }
 
-            _statusMessage = _phase == SessionPhase.Idle
-                ? string.Empty
-                : "拼音输入中 · 空格/1-5选词 · Tab或Ctrl+Enter翻译";
+            if (_phase == SessionPhase.Idle)
+            {
+                _isTranslationDraftMode = false;
+                _statusMessage = string.Empty;
+            }
+            else
+            {
+                _statusMessage = IsDraftAccumulationActiveLocked()
+                    ? "编辑中文草稿 · Tab/Ctrl+Enter 翻译 · Shift+Enter 上屏中文"
+                    : "空格/1-5 上屏中文 · Enter 上屏拼音 · Tab 译英";
+            }
             return new HostReply { EatKey = true, SessionActive = _phase != SessionPhase.Idle };
         }
 
-        // 5. Space or 1-5 candidate selection (when pinyin buffer is active)
+        // 6. Space or 1-5 candidate selection in Composing mode
         if (req.VkCode == VK_SPACE || (isDigit1To5 && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer)))
         {
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
-                int idx = req.VkCode == VK_SPACE ? 0 : (int)(req.VkCode - VK_0 - 1);
+                int candCount = _inputEngine.Candidates.Count;
+                int idx = req.VkCode == VK_SPACE
+                    ? Math.Clamp(_selectedCandidateIndex, 0, Math.Max(0, candCount - 1))
+                    : (int)(req.VkCode - VK_0 - 1);
                 var selected = _inputEngine.SelectCandidate(idx);
+                _selectedCandidateIndex = 0;
                 if (!string.IsNullOrEmpty(selected))
                 {
                     InvalidateInFlightTranslationLocked();
                     _englishPreview = string.Empty;
                     _chineseDraft += selected;
-                    _phase = SessionPhase.Composing;
-                    _statusMessage = "已加入短句草稿 · 继续输入或按 Tab / Ctrl+Enter 翻译";
                 }
+
+                // Default Mainland China IME behavior: commit Chinese immediately once pinyin buffer is consumed!
+                if (!IsDraftAccumulationActiveLocked() && string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+                {
+                    if (!string.IsNullOrEmpty(_chineseDraft))
+                    {
+                        return CommitTextAndResetLocked(_chineseDraft, "Chinese candidate commit");
+                    }
+                    ResetSessionToIdleLocked();
+                    return new HostReply { EatKey = true, SessionActive = false };
+                }
+
+                _phase = SessionPhase.Composing;
+                _statusMessage = IsDraftAccumulationActiveLocked()
+                    ? "已加入中文草稿 · 继续输入或按 Tab / Ctrl+Enter 翻译"
+                    : "继续选词 · 空格/1-5 上屏中文 · Tab 译英";
             }
             else if (req.VkCode == VK_SPACE && _phase == SessionPhase.Composing)
             {
-                // Ignore stray space when pinyin buffer is empty (never triggers translation on Space!)
-                _statusMessage = "按 Tab 或 Ctrl+Enter 主动触发翻译（空格不触发请求）";
+                _statusMessage = "按 Tab 或 Ctrl+Enter 翻译为英文 · Shift+Enter 直接上屏中文";
             }
 
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
-        // 6. Symbols / Punctuation / Digits while session is active -> NEVER leak to target app!
+        // 7. Symbols / Punctuation / Digits while session is active
         if (symbolText != null)
         {
-            // While typing Pinyin, '=' and '-' (without Shift) flip candidate pages instead of leaking symbols
+            // While typing Pinyin, '=' and '-' (without Shift) flip candidate pages
             if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && !req.Shift)
             {
                 if (req.VkCode == VK_OEM_PLUS)
                 {
                     _inputEngine.PageNext();
+                    _selectedCandidateIndex = 0;
                     return new HostReply { EatKey = true, SessionActive = true };
                 }
                 if (req.VkCode == VK_OEM_MINUS)
                 {
                     _inputEngine.PagePrev();
+                    _selectedCandidateIndex = 0;
                     return new HostReply { EatKey = true, SessionActive = true };
                 }
+            }
 
-                // Auto-commit first candidate before appending punctuation to Chinese draft
-                var first = _inputEngine.SelectCandidate(0);
-                if (!string.IsNullOrEmpty(first))
-                {
-                    _chineseDraft += first;
-                }
+            if (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
+            {
+                FinalizePinyinBufferToDraftLocked();
             }
 
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
             _chineseDraft += symbolText;
+
+            // Default Mainland China IME behavior: typing punctuation while composing commits Chinese + punctuation immediately!
+            if (!IsDraftAccumulationActiveLocked())
+            {
+                return CommitTextAndResetLocked(_chineseDraft, "Chinese + punctuation commit");
+            }
+
             _phase = SessionPhase.Composing;
             _statusMessage = "已加入草稿（Backspace 可直接删除）· Tab或Ctrl+Enter翻译";
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
-        // 7. Typing ASCII letters while in Composing/Translating/PreviewReady/Error -> edit Chinese draft
+        // 8. Typing ASCII letters while active -> continue Pinyin / edit Chinese draft
         if (isLetter)
         {
             InvalidateInFlightTranslationLocked();
             _englishPreview = string.Empty;
             char ch = (char)('a' + (req.VkCode - VK_A));
             _inputEngine.FeedAsciiLetter(ch);
+            _selectedCandidateIndex = 0;
             _phase = SessionPhase.Composing;
-            _statusMessage = "继续编辑中文草稿 · Tab或Ctrl+Enter翻译";
+            _statusMessage = IsDraftAccumulationActiveLocked()
+                ? "继续编辑中文草稿 · Tab/Ctrl+Enter 翻译"
+                : "空格/1-5 上屏中文 · Enter 上屏拼音 · Tab 译英";
             return new HostReply { EatKey = true, SessionActive = true };
         }
 
         return new HostReply { EatKey = true, SessionActive = true };
+    }
+
+    private void FinalizePinyinBufferToDraftLocked()
+    {
+        int guard = 0;
+        while (!string.IsNullOrEmpty(_inputEngine.PinyinBuffer) && guard++ < 20)
+        {
+            string before = _inputEngine.PinyinBuffer;
+            var first = _inputEngine.SelectCandidate(0);
+            if (!string.IsNullOrEmpty(first))
+            {
+                _chineseDraft += first;
+            }
+            if (_inputEngine.PinyinBuffer == before)
+            {
+                _chineseDraft += _inputEngine.PinyinBuffer;
+                _inputEngine.Clear();
+                break;
+            }
+        }
+    }
+
+    private HostReply CommitTextAndResetLocked(string text, string logPrefix)
+    {
+        long reqId = ++_nextRequestId;
+        long ctxVer = _currentContextVersion;
+        _lastCommittedRequestId = reqId;
+        LogLocked($"{logPrefix} req#{reqId} ctx=v{ctxVer} len={text.Length}");
+        ResetSessionToIdleLocked();
+        return new HostReply
+        {
+            EatKey = true,
+            ShouldCommit = true,
+            SessionActive = false,
+            RequestId = reqId,
+            ContextVersion = ctxVer,
+            CommitText = text
+        };
     }
 
     private static string RemoveLastTextElement(string text)
@@ -686,12 +1004,76 @@ public sealed class InputSessionStateMachine : IDisposable
         return indices.Length <= 1 ? string.Empty : text[..indices[^1]];
     }
 
-    private static string? MapSymbolKey(uint vk, bool shift)
+    private string? MapIdleChinesePunctuation(uint vk, bool shift, bool toggleQuote)
+    {
+        if (vk >= VK_0 && vk <= VK_9)
+        {
+            if (!shift) return null;
+            return (vk - VK_0) switch
+            {
+                0 => "）",
+                1 => "！",
+                4 => "￥",
+                6 => "……",
+                9 => "（",
+                _ => null
+            };
+        }
+
+        return vk switch
+        {
+            VK_OEM_COMMA => shift ? "《" : "，",
+            VK_OEM_PERIOD => shift ? "》" : "。",
+            VK_OEM_2 => shift ? "？" : null,
+            VK_OEM_1 => shift ? "：" : "；",
+            VK_OEM_7 => GetChineseQuote(shift, toggleQuote),
+            VK_OEM_4 => shift ? null : "【",
+            VK_OEM_6 => shift ? null : "】",
+            VK_OEM_5 => shift ? null : "、",
+            VK_OEM_MINUS => shift ? "——" : null,
+            _ => null
+        };
+    }
+
+    private string GetChineseQuote(bool isDouble, bool toggle)
+    {
+        if (isDouble)
+        {
+            string q = _nextOpenDoubleQuote ? "“" : "”";
+            if (toggle) _nextOpenDoubleQuote = !_nextOpenDoubleQuote;
+            return q;
+        }
+        else
+        {
+            string q = _nextOpenSingleQuote ? "‘" : "’";
+            if (toggle) _nextOpenSingleQuote = !_nextOpenSingleQuote;
+            return q;
+        }
+    }
+
+    private string? MapSymbolKey(uint vk, bool shift, bool toggleQuote)
     {
         if (vk >= VK_0 && vk <= VK_9)
         {
             if (shift)
             {
+                if (_isHalfWidthPunctuation)
+                {
+                    return (vk - VK_0) switch
+                    {
+                        0 => ")",
+                        1 => "!",
+                        2 => "@",
+                        3 => "#",
+                        4 => "$",
+                        5 => "%",
+                        6 => "^",
+                        7 => "&",
+                        8 => "*",
+                        9 => "(",
+                        _ => null
+                    };
+                }
                 return (vk - VK_0) switch
                 {
                     0 => "）",
@@ -711,17 +1093,36 @@ public sealed class InputSessionStateMachine : IDisposable
             return ((char)('0' + (vk - VK_0))).ToString();
         }
 
+        if (_isHalfWidthPunctuation)
+        {
+            return vk switch
+            {
+                VK_OEM_COMMA => shift ? "<" : ",",
+                VK_OEM_PERIOD => shift ? ">" : ".",
+                VK_OEM_2 => shift ? "?" : "/",
+                VK_OEM_1 => shift ? ":" : ";",
+                VK_OEM_7 => shift ? "\"" : "'",
+                VK_OEM_4 => shift ? "{" : "[",
+                VK_OEM_6 => shift ? "}" : "]",
+                VK_OEM_5 => shift ? "|" : "\\",
+                VK_OEM_MINUS => shift ? "_" : "-",
+                VK_OEM_PLUS => shift ? "+" : "=",
+                VK_OEM_3 => shift ? "~" : "`",
+                _ => null
+            };
+        }
+
         return vk switch
         {
             VK_OEM_COMMA => shift ? "《" : "，",
             VK_OEM_PERIOD => shift ? "》" : "。",
             VK_OEM_2 => shift ? "？" : "/",
             VK_OEM_1 => shift ? "：" : "；",
-            VK_OEM_7 => shift ? "”" : "’",
+            VK_OEM_7 => GetChineseQuote(shift, toggleQuote),
             VK_OEM_4 => shift ? "{" : "【",
             VK_OEM_6 => shift ? "}" : "】",
             VK_OEM_5 => shift ? "|" : "、",
-            VK_OEM_MINUS => shift ? "—" : "-",
+            VK_OEM_MINUS => shift ? "——" : "-",
             VK_OEM_PLUS => shift ? "+" : "=",
             VK_OEM_3 => shift ? "~" : "`",
             _ => null
@@ -798,7 +1199,7 @@ public sealed class InputSessionStateMachine : IDisposable
             {
                 _englishPreview = result.TranslatedEnglish;
                 _phase = SessionPhase.ContextInvalidated;
-                _statusMessage = "译文已到达，但窗口/光标已变化；请按 Enter 重新绑定并确认，或按 Esc 取消";
+                _statusMessage = "译文已到达，但窗口/光标已变化；请按 空格/Enter 重新绑定并确认，或按 Esc 取消";
                 LogLocked($"Translate arrived after context change req#{result.RequestId}");
                 shouldNotify = true;
             }
@@ -806,7 +1207,7 @@ public sealed class InputSessionStateMachine : IDisposable
             {
                 _englishPreview = result.TranslatedEnglish;
                 _phase = SessionPhase.PreviewReady;
-                _statusMessage = "预览就绪 · 按 Enter 确认上屏 · Esc 取消并保留草稿";
+                _statusMessage = "预览就绪 · 按 空格 确认上屏 · Tab 重译 · Esc 取消并保留草稿";
                 LogLocked($"Preview ready req#{result.RequestId} len={_englishPreview.Length}");
                 shouldNotify = true;
             }
@@ -827,8 +1228,9 @@ public sealed class InputSessionStateMachine : IDisposable
             _phase = (!string.IsNullOrEmpty(_chineseDraft) || !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
                 ? SessionPhase.Composing
                 : SessionPhase.Idle;
+            _isTranslationDraftMode = _phase == SessionPhase.Composing && !string.IsNullOrEmpty(_chineseDraft);
             _statusMessage = _phase == SessionPhase.Composing
-                ? "已取消预览，中文草稿已保留（可继续修改或重译）"
+                ? "已取消预览，中文草稿已保留（可继续修改、按 Tab 重译或 Shift+Enter 上屏中文）"
                 : string.Empty;
             LogLocked("Cancelled preview/translation; Chinese draft preserved.");
         }
@@ -860,6 +1262,8 @@ public sealed class InputSessionStateMachine : IDisposable
     {
         CancelActiveCtsLocked();
         _inputEngine.Clear();
+        _isTranslationDraftMode = false;
+        _selectedCandidateIndex = 0;
         _chineseDraft = string.Empty;
         _englishPreview = string.Empty;
         _statusMessage = string.Empty;
@@ -870,10 +1274,12 @@ public sealed class InputSessionStateMachine : IDisposable
 
     private TranslationSessionSnapshot CreateSnapshotLocked()
     {
+        var cands = _inputEngine.Candidates.ToList();
+        int selIdx = cands.Count > 0 ? Math.Clamp(_selectedCandidateIndex, 0, cands.Count - 1) : 0;
         return new TranslationSessionSnapshot(
             Phase: _phase,
             PinyinBuffer: _inputEngine.PinyinBuffer,
-            Candidates: _inputEngine.Candidates.ToList(),
+            Candidates: cands,
             ChineseDraft: _chineseDraft,
             EnglishPreview: _englishPreview,
             StatusMessage: _statusMessage,
@@ -883,7 +1289,10 @@ public sealed class InputSessionStateMachine : IDisposable
             CaretX: _caretX,
             CaretY: _caretY,
             CaretHeight: _caretHeight,
-            IsVisible: _phase != SessionPhase.Idle);
+            IsVisible: _phase != SessionPhase.Idle,
+            SelectedCandidateIndex: selIdx,
+            IsPersistentDraftMode: _isPersistentDraftMode,
+            IsHalfWidthPunctuation: _isHalfWidthPunctuation);
     }
 
     private void NotifySnapshot()

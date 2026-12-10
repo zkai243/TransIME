@@ -24,7 +24,7 @@ internal static class Program
     {
         var tests = new (string Name, Func<Task> Run)[]
         {
-            ("1. NormalFlow_DoesNotLeakChinese_AndCommitsEnglishExactlyOnce", TestNormalFlowAsync),
+            ("1. NormalFlow_DefaultChineseCommit_AndShortcutTranslateThenSpaceCommit", TestNormalFlowAsync),
             ("2. Failure_PreservesChineseDraft_AndAllowsRetry", TestFailurePreservesDraftAsync),
             ("3. CancelDuringSlowTranslation_PreservesDraft_AndDiscardsLateResult", TestCancelDiscardsLateResultAsync),
             ("4. OutOfOrderResponses_OlderSlowResponseNeverOverwritesNewerPreview", TestOutOfOrderGuardAsync),
@@ -38,14 +38,15 @@ internal static class Program
             ("12. ClipboardRestoreGuard_NeverOverwritesUserUpdatedClipboard", TestClipboardRestoreGuardAsync),
             ("13. AzureTranslatorProvider_SendsOcpApimHeaders_AndParsesV3Response", TestAzureTranslatorAsync),
             ("14. LocalNmtProvider_TranslatesZhToEn_AndEnToZh_CompletelyOffline", TestLocalNmtOfflineAsync),
-            ("15. SymbolsDuringComposing_NeverLeakToTargetApp_AndBackspaceDeletesSymbol", TestSymbolsAndBackspaceAsync),
+            ("15. SymbolsAndPunctuation_CommitChinesePunctuation_AndPagingWorks", TestSymbolsAndBackspaceAsync),
             ("16. ToggleEnglishMode_PassesThroughAllKeys_AndSwitchesBackCleanly", TestToggleEnglishModeAsync),
-            ("17. ShiftEnter_CommitsRawChineseDirectlyWithoutTranslating", TestShiftEnterDirectChineseAsync),
+            ("17. CustomTranslateShortcut_TriggersTranslation_AndSpaceCommitsEnglish", TestCustomTranslateShortcutAsync),
             ("18. LocalNmtProvider_CancelMidFlight_NeverDesyncsSubsequentTranslation", TestLocalNmtCancelResilienceAsync),
             ("19. MultiChannelDpapi_IsolatesKeys_AndLoopbackOllamaNeedsNoApiKey", TestMultiChannelSecretsAndLoopbackAsync),
             ("20. CrossWindowSameContextVersion_DifferentHwnd_BlocksBlindAutoCommit", TestHwndCollisionContextGuardAsync),
             ("21. LocalNmtProvider_MultiLineParagraphBatching_AndEnglishSpacePreservation", TestLocalNmtParagraphAndSpacingAsync),
             ("22. UnicodeSurrogatePairBackspace_DeletesCompleteGraphemeWithoutBrokenUtf16", TestUnicodeGraphemeBackspaceAsync),
+            ("23. MainlandImePolish_ShiftUpper_DigitHalfWidthPunct_CtrlPeriod_ArrowSelect_DraftMode", TestMainlandImePolishAsync),
         };
 
         int passed = 0;
@@ -82,18 +83,14 @@ internal static class Program
         Hwnd = 1001
     };
 
-    private static void TypePinyinAndSelect(InputSessionStateMachine sm, string pinyin, long ctx = 1)
+    private static void TypePinyin(InputSessionStateMachine sm, string pinyin, long ctx = 1)
     {
         foreach (char c in pinyin.ToUpperInvariant())
         {
             var r = sm.HandleRequest(KeyDown((uint)c, ctx));
             Require(r.EatKey, $"Expected letter '{c}' to be eaten");
-            Require(!r.ShouldCommit, "Chinese must NEVER leak prematurely while typing pinyin");
+            Require(!r.ShouldCommit, "Pinyin letters must not commit prematurely while composing");
         }
-
-        var spaceReply = sm.HandleRequest(KeyDown(VK_SPACE, ctx));
-        Require(spaceReply.EatKey, "Expected Space to be eaten");
-        Require(!spaceReply.ShouldCommit, "Selecting Chinese candidate must NEVER commit to target app");
     }
 
     private static async Task WaitUntilPhaseAsync(InputSessionStateMachine sm, SessionPhase target, int timeoutMs = 3000)
@@ -112,22 +109,34 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 30 };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        TypePinyinAndSelect(sm, "nihao");
-        TypePinyinAndSelect(sm, "shijie");
+        // 1. Default Mainland China IME behavior: Space commits Chinese directly!
+        TypePinyin(sm, "nihao");
+        var zhCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(zhCommit.EatKey && zhCommit.ShouldCommit && zhCommit.CommitText == "你好",
+            $"Expected default Space to commit Chinese '你好', got '{zhCommit.CommitText}'");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must return to Idle after Chinese commit");
 
-        Require(sm.GetSnapshot().ChineseDraft == "你好世界", "Draft mismatch");
+        // 2. Enter commits raw pinyin letters directly (like Sogou / MS Pinyin)
+        TypePinyin(sm, "hello");
+        var rawEnter = sm.HandleRequest(KeyDown(VK_RETURN));
+        Require(rawEnter.EatKey && rawEnter.ShouldCommit && rawEnter.CommitText == "hello",
+            $"Expected Enter to commit raw pinyin 'hello', got '{rawEnter.CommitText}'");
+
+        // 3. Shortcut (Tab) triggers English translation, then Space commits English exactly once!
+        TypePinyin(sm, "nihaoshijie");
         var tabReply = sm.HandleRequest(KeyDown(VK_TAB));
         Require(tabReply.EatKey && !tabReply.ShouldCommit, "Tab should trigger async translate without committing");
+        Require(sm.GetSnapshot().ChineseDraft == "你好世界", $"Draft mismatch: '{sm.GetSnapshot().ChineseDraft}'");
 
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
         Require(sm.GetSnapshot().EnglishPreview == "Hello, world.", "Unexpected English preview");
 
-        var enter1 = sm.HandleRequest(KeyDown(VK_RETURN));
-        Require(enter1.ShouldCommit && enter1.CommitText == "Hello, world.", "First Enter must commit English");
-        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must return to Idle after commit");
+        var spaceCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(spaceCommit.ShouldCommit && spaceCommit.CommitText == "Hello, world.", "Space must commit English preview");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must return to Idle after English commit");
 
-        var enter2 = sm.HandleRequest(KeyDown(VK_RETURN));
-        Require(!enter2.ShouldCommit && string.IsNullOrEmpty(enter2.CommitText), "Repeated Enter must NOT commit twice");
+        var space2 = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(!space2.ShouldCommit && string.IsNullOrEmpty(space2.CommitText), "Repeated Space after Idle must NOT commit twice");
     }
 
     private static async Task TestFailurePreservesDraftAsync()
@@ -135,7 +144,7 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.Failure };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        TypePinyinAndSelect(sm, "nihao");
+        TypePinyin(sm, "nihao");
         sm.HandleRequest(KeyDown(VK_TAB));
 
         await WaitUntilPhaseAsync(sm, SessionPhase.Error);
@@ -143,7 +152,7 @@ internal static class Program
 
         mock.Mode = MockTranslationMode.Normal;
         mock.NormalDelayMs = 30;
-        sm.HandleRequest(KeyDown(VK_RETURN));
+        sm.HandleRequest(KeyDown(VK_SPACE));
 
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
         Require(sm.GetSnapshot().EnglishPreview.Contains("你好"), "Retry after error should produce preview");
@@ -154,7 +163,7 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.Slow, SlowDelayMs = 200 };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        TypePinyinAndSelect(sm, "nihao");
+        TypePinyin(sm, "nihao");
         sm.HandleRequest(KeyDown(VK_TAB));
         Require(sm.GetSnapshot().Phase == SessionPhase.Translating, "Expected Translating");
 
@@ -172,11 +181,11 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.OutOfOrder };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        TypePinyinAndSelect(sm, "nihao");
+        TypePinyin(sm, "nihao");
         sm.HandleRequest(KeyDown(VK_TAB));
         await Task.Delay(40);
 
-        TypePinyinAndSelect(sm, "shijie");
+        TypePinyin(sm, "shijie");
         sm.HandleRequest(KeyDown(VK_TAB));
 
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady, timeoutMs: 1200);
@@ -192,8 +201,7 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 30 };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        TypePinyinAndSelect(sm, "nihao", ctx: 10);
-        TypePinyinAndSelect(sm, "shijie", ctx: 10);
+        TypePinyin(sm, "nihaoshijie", ctx: 10);
         sm.HandleRequest(KeyDown(VK_TAB, ctx: 10));
 
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
@@ -207,13 +215,13 @@ internal static class Program
         });
         Require(sm.GetSnapshot().Phase == SessionPhase.ContextInvalidated, "Context change must invalidate auto-commit");
 
-        var rebindReply = sm.HandleRequest(KeyDown(VK_RETURN, ctx: 11));
-        Require(!rebindReply.ShouldCommit, "First Enter after focus change must NOT blindly commit");
-        Require(sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "First Enter should re-bind to new context");
+        var rebindReply = sm.HandleRequest(KeyDown(VK_SPACE, ctx: 11));
+        Require(!rebindReply.ShouldCommit, "First Space after focus change must NOT blindly commit");
+        Require(sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "First Space should re-bind to new context");
 
-        var commitReply = sm.HandleRequest(KeyDown(VK_RETURN, ctx: 11));
+        var commitReply = sm.HandleRequest(KeyDown(VK_SPACE, ctx: 11));
         Require(commitReply.ShouldCommit && commitReply.ContextVersion == 11 && commitReply.CommitText == "Hello, world.",
-            "Second Enter after re-bind should commit to new context");
+            "Second Space after re-bind should commit to new context");
     }
 
     private static async Task TestNamedPipeRoundtripAsync()
@@ -248,17 +256,14 @@ internal static class Program
             Require(r.EatKey && !r.ShouldCommit, "Pinyin key over pipe must be eaten without committing");
         }
 
-        var spaceReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_SPACE, ContextVersion = 5 });
-        Require(spaceReply.EatKey && !spaceReply.ShouldCommit, "Space over pipe must select candidate without committing");
-
         var tabReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_TAB, ContextVersion = 5 });
         Require(tabReply.EatKey && !tabReply.ShouldCommit, "Tab over pipe must start async translation");
 
         await Task.Delay(150);
 
-        var enterReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5 });
-        Require(enterReply.ShouldCommit && enterReply.ContextVersion == 5 && enterReply.CommitText.Contains("你好"),
-            "Enter over pipe must return verified English commit");
+        var spaceReply = await SendAsync(new TsfRequest { Type = "key_down", VkCode = VK_SPACE, ContextVersion = 5 });
+        Require(spaceReply.ShouldCommit && spaceReply.ContextVersion == 5 && spaceReply.CommitText.Contains("你好"),
+            "Space over pipe must return verified English commit");
     }
 
     private static Task TestDpapiSecretStoreAsync()
@@ -539,7 +544,12 @@ internal static class Program
         var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
-        // Type "nihao" (pinyin active) and press '=' (0xBB) -> must be eaten (paging), NEVER leak to Notepad
+        // 1. Idle Chinese punctuation commits full-width punctuation immediately
+        var idleComma = sm.HandleRequest(KeyDown(0xBC));
+        Require(idleComma.EatKey && idleComma.ShouldCommit && idleComma.CommitText == "，",
+            $"Expected idle ',' to commit '，', got '{idleComma.CommitText}'");
+
+        // 2. Type "nihao" (pinyin active) and press '=' (0xBB) -> must be eaten (paging), NEVER leak
         foreach (char c in "NIHAO")
         {
             sm.HandleRequest(KeyDown((uint)c));
@@ -547,13 +557,20 @@ internal static class Program
         var eqWhilePinyin = sm.HandleRequest(KeyDown(0xBB));
         Require(eqWhilePinyin.EatKey && !eqWhilePinyin.ShouldCommit, "'=' during pinyin must be eaten for paging");
 
-        // Select "你好", then type comma ',' (0xBC) -> must enter ChineseDraft as '，', NOT leak to Notepad
-        sm.HandleRequest(KeyDown(VK_SPACE));
-        var commaReply = sm.HandleRequest(KeyDown(0xBC));
-        Require(commaReply.EatKey && !commaReply.ShouldCommit, "',' during draft must be eaten");
+        // 3. Press comma ',' while composing -> commits "你好，" immediately (Mainland China IME behavior)
+        var commaCommit = sm.HandleRequest(KeyDown(0xBC));
+        Require(commaCommit.EatKey && commaCommit.ShouldCommit && commaCommit.CommitText == "你好，",
+            $"Expected '你好，', got '{commaCommit.CommitText}'");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase should return to Idle after punctuation commit");
+
+        // 4. In translation draft mode (after Tab + Esc), punctuation stays in draft and Backspace deletes it
+        TypePinyin(sm, "nihao");
+        sm.HandleRequest(KeyDown(VK_TAB));
+        sm.HandleRequest(KeyDown(VK_ESCAPE));
+        var draftComma = sm.HandleRequest(KeyDown(0xBC));
+        Require(draftComma.EatKey && !draftComma.ShouldCommit, "',' in translation draft mode must stay in draft");
         Require(sm.GetSnapshot().ChineseDraft == "你好，", $"Expected '你好，', got '{sm.GetSnapshot().ChineseDraft}'");
 
-        // Press Backspace -> must immediately delete '，' while keeping '你好'
         var bsReply = sm.HandleRequest(KeyDown(0x08));
         Require(bsReply.EatKey && !bsReply.ShouldCommit, "Backspace must be eaten");
         Require(sm.GetSnapshot().ChineseDraft == "你好", $"Expected '你好' after Backspace, got '{sm.GetSnapshot().ChineseDraft}'");
@@ -585,33 +602,17 @@ internal static class Program
         return Task.CompletedTask;
     }
 
-    private static Task TestShiftEnterDirectChineseAsync()
+    private static async Task TestCustomTranslateShortcutAsync()
     {
-        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Failure };
-        var settings = new AppSettings(); // default: Shift + Enter
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        var settings = new AppSettings
+        {
+            TranslateModifiers = 0x0002, // Ctrl
+            TranslateVk = (uint)'J'      // Ctrl + J
+        };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings);
 
-        TypePinyinAndSelect(sm, "nihao");
-        TypePinyinAndSelect(sm, "shijie");
-
-        var shiftEnter = sm.HandleRequest(new TsfRequest
-        {
-            Type = "key_down",
-            VkCode = VK_RETURN,
-            Shift = true,
-            ContextVersion = 1,
-            Hwnd = 1001
-        });
-
-        Require(shiftEnter.EatKey && shiftEnter.ShouldCommit, "Default Shift+Enter must commit directly");
-        Require(shiftEnter.CommitText == "你好世界", $"Expected raw Chinese '你好世界', got '{shiftEnter.CommitText}'");
-        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must reset to Idle");
-
-        // Now customize shortcut live to Ctrl + J (MOD_CONTROL = 2, VK_J = 0x4A)
-        settings.DirectChineseModifiers = 0x0002;
-        settings.DirectChineseVk = (uint)'J';
-
-        TypePinyinAndSelect(sm, "nihao");
+        TypePinyin(sm, "nihao");
         var ctrlJ = sm.HandleRequest(new TsfRequest
         {
             Type = "key_down",
@@ -620,10 +621,13 @@ internal static class Program
             ContextVersion = 1,
             Hwnd = 1001
         });
+        Require(ctrlJ.EatKey && !ctrlJ.ShouldCommit, "Custom Ctrl+J must trigger async translation");
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
 
-        Require(ctrlJ.EatKey && ctrlJ.ShouldCommit && ctrlJ.CommitText == "你好",
-            $"Expected custom Ctrl+J direct Chinese '你好', got '{ctrlJ.CommitText}'");
-        return Task.CompletedTask;
+        var spaceCommit = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(spaceCommit.EatKey && spaceCommit.ShouldCommit && spaceCommit.CommitText.Contains("你好"),
+            $"Expected Space to commit translated English, got '{spaceCommit.CommitText}'");
+        Require(sm.GetSnapshot().Phase == SessionPhase.Idle, "Phase must reset to Idle");
     }
 
     private static async Task TestLocalNmtCancelResilienceAsync()
@@ -716,26 +720,26 @@ internal static class Program
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
 
         // Window A: ContextVersion = 5, Hwnd = 1001
-        TypePinyinAndSelect(sm, "nihao", ctx: 5);
+        TypePinyin(sm, "nihao", ctx: 5);
         var tabReply = sm.HandleRequest(KeyDown(VK_TAB, ctx: 5));
         Require(tabReply.AsciiMode == false && tabReply.SessionActive, "Expected active Chinese session");
         await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
 
         // User switches to Window B which ALSO happens to have local ContextVersion = 5, but Hwnd = 2002!
-        var enterOtherWindow = sm.HandleRequest(new TsfRequest
+        var spaceOtherWindow = sm.HandleRequest(new TsfRequest
         {
             Type = "key_down",
-            VkCode = VK_RETURN,
+            VkCode = VK_SPACE,
             ContextVersion = 5,
             Hwnd = 2002
         });
-        Require(!enterOtherWindow.ShouldCommit, "Different Hwnd with same ContextVersion must NOT blindly auto-commit");
+        Require(!spaceOtherWindow.ShouldCommit, "Different Hwnd with same ContextVersion must NOT blindly auto-commit");
         Require(sm.GetSnapshot().Phase == SessionPhase.ContextInvalidated, "Expected ContextInvalidated on Hwnd mismatch");
 
         // Explicit re-bind + confirm in Window B (ctx=5, Hwnd=2002)
-        var rebind = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5, Hwnd = 2002 });
-        Require(!rebind.ShouldCommit && sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "Expected rebind on first Enter");
-        var confirm = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_RETURN, ContextVersion = 5, Hwnd = 2002 });
+        var rebind = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_SPACE, ContextVersion = 5, Hwnd = 2002 });
+        Require(!rebind.ShouldCommit && sm.GetSnapshot().Phase == SessionPhase.PreviewReady, "Expected rebind on first Space");
+        var confirm = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = VK_SPACE, ContextVersion = 5, Hwnd = 2002 });
         Require(confirm.ShouldCommit && confirm.CommitText.Contains("你好"), "Expected commit after explicit rebind");
     }
 
@@ -783,7 +787,8 @@ internal static class Program
         using var sm = new InputSessionStateMachine(new SurrogateTestInputEngine(), mock);
 
         sm.HandleRequest(KeyDown('A'));
-        sm.HandleRequest(KeyDown(VK_SPACE));
+        sm.HandleRequest(KeyDown(VK_TAB));
+        sm.HandleRequest(KeyDown(VK_ESCAPE));
         Require(sm.GetSnapshot().ChineseDraft == "你好🚀", $"Expected '你好🚀', got '{sm.GetSnapshot().ChineseDraft}'");
 
         // Single Backspace must remove the entire 2-char UTF-16 surrogate pair '🚀', leaving valid UTF-16 "你好"
@@ -791,5 +796,74 @@ internal static class Program
         string afterBs = sm.GetSnapshot().ChineseDraft;
         Require(afterBs == "你好", $"Expected '你好' after single Backspace on surrogate pair, got '{afterBs}' (len={afterBs.Length})");
         return Task.CompletedTask;
+    }
+
+    private static async Task TestMainlandImePolishAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 20 };
+        using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock);
+
+        // 1. Shift + Letter while Idle passes straight through (uppercase English like 'API')
+        var shiftA = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'A', Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(!shiftA.EatKey && !shiftA.ShouldCommit, "Shift+A when Idle must pass through as uppercase English");
+
+        // 2. Smart half-width '.' and ':' after digit (3.14, 19:30)
+        var d3 = sm.HandleRequest(KeyDown('3'));
+        Require(!d3.EatKey, "Digit '3' when Idle must pass through");
+        var dotAfterDigit = sm.HandleRequest(KeyDown(0xBE)); // '.'
+        Require(!dotAfterDigit.EatKey && !dotAfterDigit.ShouldCommit, "'.' immediately after digit must pass through half-width");
+
+        var d9 = sm.HandleRequest(KeyDown('9'));
+        Require(!d9.EatKey, "Digit '9' when Idle must pass through");
+        var colonAfterDigit = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBA, Shift = true, ContextVersion = 1, Hwnd = 1001 }); // ':'
+        Require(!colonAfterDigit.EatKey && !colonAfterDigit.ShouldCommit, "':' immediately after digit must pass through half-width");
+
+        // Regular '.' (not after digit) commits full-width '。'
+        var normalPeriod = sm.HandleRequest(KeyDown(0xBE));
+        Require(normalPeriod.EatKey && normalPeriod.ShouldCommit && normalPeriod.CommitText == "。",
+            $"Expected '。', got '{normalPeriod.CommitText}'");
+
+        // 3. Ctrl + . toggles half-width punctuation mode
+        var togglePunct = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBE, Ctrl = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(togglePunct.EatKey && sm.IsHalfWidthPunctuation, "Ctrl+. must enable half-width punctuation");
+        var halfComma = sm.HandleRequest(KeyDown(0xBC));
+        Require(!halfComma.EatKey, "Comma in half-width punctuation mode must pass through");
+        sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 0xBE, Ctrl = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(!sm.IsHalfWidthPunctuation, "Second Ctrl+. must restore full-width Chinese punctuation");
+
+        // 4. Arrow Down moves highlighted candidate index and Space commits that candidate ('拟好')
+        TypePinyin(sm, "nihao");
+        Require(sm.GetSnapshot().SelectedCandidateIndex == 0, "Initial candidate index must be 0");
+        sm.HandleRequest(KeyDown(0x28)); // VK_DOWN
+        Require(sm.GetSnapshot().SelectedCandidateIndex == 1, "VK_DOWN must move candidate index to 1");
+        var commitSecond = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(commitSecond.ShouldCommit && commitSecond.CommitText == "拟好",
+            $"Expected Space to commit highlighted 2nd candidate '拟好', got '{commitSecond.CommitText}'");
+
+        // 5. Persistent multi-clause draft mode (Ctrl + Shift + E) accumulates Chinese + punctuation, then Tab translates & Space commits
+        var toggleDraft = sm.HandleRequest(new TsfRequest { Type = "key_down", VkCode = 'E', Ctrl = true, Shift = true, ContextVersion = 1, Hwnd = 1001 });
+        Require(toggleDraft.EatKey && sm.IsPersistentDraftMode, "Ctrl+Shift+E must enable persistent draft mode");
+
+        TypePinyin(sm, "nihao");
+        var s1 = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(!s1.ShouldCommit && sm.GetSnapshot().ChineseDraft == "你好", "Space in draft mode must accumulate without committing");
+        var c1 = sm.HandleRequest(KeyDown(0xBC)); // '，'
+        Require(!c1.ShouldCommit && sm.GetSnapshot().ChineseDraft == "你好，", "Comma in draft mode must accumulate '你好，'");
+        TypePinyin(sm, "shijie");
+        sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(sm.GetSnapshot().ChineseDraft == "你好，世界", $"Expected '你好，世界', got '{sm.GetSnapshot().ChineseDraft}'");
+
+        sm.HandleRequest(KeyDown(VK_TAB));
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+
+        // Retranslate on Tab in PreviewReady
+        long prevReqId = sm.GetSnapshot().ActiveRequestId;
+        sm.HandleRequest(KeyDown(VK_TAB));
+        await WaitUntilPhaseAsync(sm, SessionPhase.PreviewReady);
+        Require(sm.GetSnapshot().ActiveRequestId > prevReqId, "Tab in PreviewReady must trigger re-translation");
+
+        var commitDraftEn = sm.HandleRequest(KeyDown(VK_SPACE));
+        Require(commitDraftEn.ShouldCommit && commitDraftEn.CommitText.Contains("你好，世界"),
+            $"Expected translated English commit, got '{commitDraftEn.CommitText}'");
     }
 }

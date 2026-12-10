@@ -53,6 +53,7 @@ public sealed class GlobalHotkeyManager : IDisposable
 
         string keyName = vk switch
         {
+            0x09 => "Tab",
             0x0D => "Enter",
             0x20 => "Space",
             >= 0x41 and <= 0x5A => ((char)vk).ToString(),
