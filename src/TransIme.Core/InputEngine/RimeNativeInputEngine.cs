@@ -159,8 +159,7 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
             _pageSize = Math.Clamp(pageSize, 5, 9);
 
             string defaultCustomPath = Path.Combine(_userDataDir, "default.custom.yaml");
-            string defaultYaml = $"patch:\n  menu/page_size: {_pageSize}\n";
-            File.WriteAllText(defaultCustomPath, defaultYaml, new UTF8Encoding(false));
+            File.WriteAllText(defaultCustomPath, BuildDefaultCustomYaml(_pageSize), new UTF8Encoding(false));
 
             string pinyinCustomPath = Path.Combine(_userDataDir, "transime_pinyin.custom.yaml");
             if (fuzzyPinyin)
@@ -229,12 +228,15 @@ patch:
         }
     }
 
+    private static string BuildDefaultCustomYaml(int pageSize) =>
+        $"patch:\n  schema_list:\n    - schema: transime_pinyin\n    - schema: transime_flypy\n  \"menu/page_size\": {pageSize}\n";
+
     private static void EnsureInitialPageSizeCustomYaml(string userDataDir, int pageSize)
     {
         try
         {
             string defaultCustomPath = Path.Combine(userDataDir, "default.custom.yaml");
-            string desiredYaml = $"patch:\n  menu/page_size: {pageSize}\n";
+            string desiredYaml = BuildDefaultCustomYaml(pageSize);
             if (!File.Exists(defaultCustomPath) || File.ReadAllText(defaultCustomPath) != desiredYaml)
             {
                 File.WriteAllText(defaultCustomPath, desiredYaml, new UTF8Encoding(false));

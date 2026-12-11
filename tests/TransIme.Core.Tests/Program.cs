@@ -411,7 +411,19 @@ internal static class Program
             }
             string? selectedFlypy = engine.SelectCandidate(0);
             Require(selectedFlypy == "你好", $"Expected Flypy 'nihc' -> '你好', got '{selectedFlypy}'");
-            Console.WriteLine($"    (librime Simplified Pinyin 'weiwo' -> {selectedPinyin}; Flypy 'nihc' -> {selectedFlypy})");
+
+            // Regression: ConfigurePreferences must preserve schema_list in user default.custom.yaml
+            engine.SwitchSchema("transime_pinyin");
+            engine.ConfigurePreferences(fuzzyPinyin: true, pageSize: 7);
+            foreach (char c in "weiwo")
+            {
+                engine.FeedAsciiLetter(c);
+            }
+            Require(engine.Candidates.Count > 0, "librime returned 0 candidates after ConfigurePreferences(fuzzy=true, pageSize=7)");
+            string? selectedAfterPrefs = engine.SelectCandidate(0);
+            Require(selectedAfterPrefs == "为我", $"Expected '为我' after ConfigurePreferences, got '{selectedAfterPrefs}'");
+
+            Console.WriteLine($"    (librime Simplified Pinyin 'weiwo' -> {selectedPinyin}; Flypy 'nihc' -> {selectedFlypy}; post-ConfigurePreferences -> {selectedAfterPrefs})");
             return Task.CompletedTask;
         }
         finally

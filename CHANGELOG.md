@@ -10,7 +10,7 @@
 - **修复离线 NMT 长段翻译误切分 URL / 版本号 / 小数点 / 文件名**：优化 `nmt_worker.py` 分句正则，英文 `. ! ? ;` 仅在后接空白字符时切分，避免 `github.com`、`v0.9.3`、`3.14`、`Program.cs` 等被拆断导致译文错乱。
 - **修复浅色主题下模式切换 Toast 仍显示深色背景**：抽取 `FloatingPreviewWindow.ApplyFloatingTheme()` 并在 `ShowStatusToast` 与 `ApplySnapshot` 中统一应用。
 - **修复云端切换接口地址/区域时命中旧缓存**：将 `ApiBaseUrl`、`AzureEndpoint`、`AzureRegion` 纳入 `SwitchableTranslationProvider` LRU 缓存键。
-- **修复冷启动与导入备份后 Rime 候选页大小/方案未立即生效**：启动时预先校验同步 `default.custom.yaml`，并在导入备份时同步恢复应用记忆与热部署 Rime 偏好设置。
+- **修复切换模糊音/每页候选数后 Rime 丢失拼音方案（关键修复）**：修复用户目录 `default.custom.yaml` 缺少 `schema_list` 覆盖共享配置导致 `transime_pinyin` / `transime_flypy` 失效的问题；同时冷启动与导入备份后立即同步 `default.custom.yaml` 与 Rime 偏好设置。
 
 ### ⚡ 性能与体验增强 (Performance & UX)
 - **候选栏零重建控件池**：`FloatingPreviewWindow` 预分配 9 格可复用候选胶囊控件，打字与翻页时仅更新文本与样式，消除每次按键重建 WPF 视觉树的开销。
