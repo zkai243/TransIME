@@ -1,6 +1,6 @@
 ; Inno Setup script for TransIME Windows x64 single-file installer
 #define MyAppName "TransIME"
-#define MyAppVersion "0.9.4"
+#define MyAppVersion "1.0.0"
 #define MyAppPublisher "TransIME Open Source"
 #define MyAppExeName "TransIme.Host.exe"
 #define SourceDir "..\release\TransIME-v" + MyAppVersion + "-win-x64"
@@ -52,6 +52,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: no
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden waituntilterminated; RunOnceId: "KillTransImeHost"
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v TransIME /f"; Flags: runhidden waituntilterminated; RunOnceId: "CleanTransImeRunKey"
 Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\TransImeTsf.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregTransImeTsf"
 
 [Code]
@@ -60,6 +61,7 @@ var
   ResultCode: Integer;
 begin
   Exec('taskkill.exe', '/f /im {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(300);
   Result := '';
 end;
 

@@ -62,6 +62,7 @@ internal static class Program
             ("33. PerAppModePersistence_TrayModeMemory_AndDefaultEnglishApps", TestPerAppModePersistenceAndDefaultAppsAsync, false),
             ("34. V093Optimizations_CacheEndpointIsolation_RetryAfter429_AndPerAppClearImport", TestV093OptimizationsAsync, false),
             ("35. V094Optimizations_EcdictStemsAndAtomicSwap_HistoryMultiEntryUnstar_AndAtomicSaves", TestV094OptimizationsAsync, false),
+            ("36. V100PreReleaseAudit_GlossaryDollarSign_AcronymNaming_InvalidJsonResilience_AndAzureRetryAfter", TestV100PreReleaseAuditAsync, false),
         };
 
         int passed = 0;
@@ -1589,6 +1590,87 @@ internal static class Program
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestV100PreReleaseAuditAsync()
+    {
+        // 1. Glossary target containing '$' ($100, $HOME, $&, $$) must be restored literally (no regex substitution!)
+        var entries = GlossaryHelper.Parse("预算 -> $100\n目录 -> $HOME\n匹配 -> $&\n双元 -> $$");
+        var (prot, map) = GlossaryHelper.ProtectTerms("查看目录和预算还有匹配与双元", entries);
+        string restored = GlossaryHelper.RestoreTerms(prot, map);
+        Require(restored == "查看$HOME和$100还有$&与$$", $"Glossary literal '$' corrupted: got '{restored}'");
+
+        // 2. Acronym boundary splitting in CodeNamingFormatter ("HTTPRequest", "XMLParser", "getURLPath")
+        Require(CodeNamingFormatter.Format("HTTPRequest", CodeNamingStyle.SnakeCase) == "http_request",
+            $"Expected 'http_request', got '{CodeNamingFormatter.Format("HTTPRequest", CodeNamingStyle.SnakeCase)}'");
+        Require(CodeNamingFormatter.Format("HTTPRequest", CodeNamingStyle.CamelCase) == "httpRequest",
+            $"Expected 'httpRequest', got '{CodeNamingFormatter.Format("HTTPRequest", CodeNamingStyle.CamelCase)}'");
+        Require(CodeNamingFormatter.Format("XMLParser", CodeNamingStyle.KebabCase) == "xml-parser",
+            $"Expected 'xml-parser', got '{CodeNamingFormatter.Format("XMLParser", CodeNamingStyle.KebabCase)}'");
+        Require(CodeNamingFormatter.Format("getURLPath", CodeNamingStyle.ConstantCase) == "GET_URL_PATH",
+            $"Expected 'GET_URL_PATH', got '{CodeNamingFormatter.Format("getURLPath", CodeNamingStyle.ConstantCase)}'");
+
+        // 3. Non-JSON HTTP 200 (e.g. corporate captive portal HTML) must return clean failure without throwing JsonException,
+        //    and Azure HTTP 429 must honor Retry-After and succeed on retry.
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeV100Test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var secretStore = new DpapiSecretStore(tempDir);
+            secretStore.SaveApiKey("fake-openai-key", DpapiSecretStore.ChannelOpenAi);
+            secretStore.SaveApiKey("fake-azure-key", DpapiSecretStore.ChannelAzure);
+
+            var settings = new AppSettings
+            {
+                ApiBaseUrl = "https://mock.local/v1",
+                ModelName = "test-model",
+                AzureEndpoint = "https://mock.azure.local",
+                AzureRegion = "eastasia",
+                MaxRetries = 1,
+                TimeoutSeconds = 5
+            };
+
+            var htmlHandler = new StubHttpHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("<html><body>Captive Portal Login</body></html>", Encoding.UTF8, "text/html")
+            });
+            using (var httpHtml = new HttpClient(htmlHandler))
+            using (var openAi = new OpenAiCompatibleTranslationProvider(() => settings, secretStore, httpHtml))
+            using (var azure = new AzureTranslatorProvider(() => settings, secretStore, httpHtml))
+            {
+                var rOpenAi = await openAi.TranslateAsync(new TranslationRequest(1, "测试", 1), CancellationToken.None);
+                Require(!rOpenAi.Success && (rOpenAi.ErrorMessage?.Contains("JSON") == true), $"Expected clean JSON error for OpenAI, got: {rOpenAi.ErrorMessage}");
+
+                var rAzure = await azure.TranslateAsync(new TranslationRequest(2, "测试", 1), CancellationToken.None);
+                Require(!rAzure.Success && (rAzure.ErrorMessage?.Contains("JSON") == true), $"Expected clean JSON error for Azure, got: {rAzure.ErrorMessage}");
+            }
+
+            int azureCalls = 0;
+            var azureRetryHandler = new StubHttpHandler((_, _) =>
+            {
+                azureCalls++;
+                if (azureCalls == 1)
+                {
+                    var rl = new HttpResponseMessage((HttpStatusCode)429) { Content = new StringContent("{}") };
+                    rl.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(200));
+                    return rl;
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[{\"translations\":[{\"text\":\"Hello Azure\"}]}]", Encoding.UTF8, "application/json")
+                };
+            });
+            using (var httpAzure = new HttpClient(azureRetryHandler))
+            using (var azure = new AzureTranslatorProvider(() => settings, secretStore, httpAzure))
+            {
+                var rOk = await azure.TranslateAsync(new TranslationRequest(3, "你好", 1), CancellationToken.None);
+                Require(rOk.Success && rOk.TranslatedText == "Hello Azure" && azureCalls == 2,
+                    $"Expected Azure 429 Retry-After retry to succeed on 2nd call, got ok={rOk.Success} calls={azureCalls}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private sealed class ZeroCandidateStubEngine : IChineseInputEngine

@@ -4,6 +4,22 @@
 
 ---
 
+## [v1.0.0] - 2026-12-10
+
+> 🎉 **TransIME 1.0.0 正式里程碑版本**：经过全面全链路审计、安全加固与 36 项自动化验收测试，正式达到日常主力输入法与全局划词工具生产就绪标准。
+
+### 🐛 1.0 发版前全面审计修复 (Fixed)
+- **修复启动时禁用划词快捷键后再开启不生效 & 剪贴板浮窗 `Esc` 无法关闭**：`App.xaml.cs` 无条件订阅 `HotkeyPressed` 事件，且 `GlobalHotkeyManager.SetPopupHotkeysActive` 自动按需初始化隐藏消息窗口，确保禁用全局划词快捷键时托盘「翻译剪贴板」浮窗仍可按 `Esc` 关闭，且随时重新启用快捷键立即生效。
+- **修复术语表目标含 `$` 符号被正则误解析**：`GlossaryHelper.RestoreTerms` 改用 `MatchEvaluator` 字面量替换，避免 `$100`、`$HOME`、`$$` 等术语内容被 `.NET` 正则替换为反向引用。
+- **修复云端接口返回非 JSON 内容（如代理/认证页 HTML）未捕获异常**：`OpenAiCompatibleTranslationProvider` 与 `AzureTranslatorProvider` 均捕获 `JsonException` 返回清晰错误并支持自动降级离线 NMT；同时为 Azure HTTP 429 补全 `Retry-After` 响应头支持。
+- **修复程序员变量命名缩写边界拆分**：`CodeNamingFormatter` 新增连续大写缩写边界拆分（如 `HTTPRequest` → `httpRequest` / `http_request` / `HTTP_REQUEST`、`XMLParser` → `xml_parser`）。
+- **DPAPI 密钥内存清零与原子写入 & 安装包升级/卸载加固**：`DpapiSecretStore` 释放非托管明文缓冲区前逐字节清零并以 `.tmp` + `File.Move` 原子保存；Inno Setup 升级 `taskkill` 后增加 300ms 释放文件锁缓冲，卸载时彻底清理 `HKCU\...\Run\TransIME` 自启项。
+
+### 📦 1.0.0 工程与元数据完善 (Release Polish)
+- **原生版本资源对齐**：为 `TransImeTsf.dll` 补全标准 Win32 `VS_VERSION_INFO`（`1.0.0.0`），为 `TransIme.Host` 与 `TransIme.Core` 写入 `1.0.0` 程序集/文件版本元数据，同步更新 `RimeNativeInputEngine` 分发版本与更新检查 `User-Agent` 及 SemVer 预发布标签兼容。
+
+---
+
 ## [v0.9.4] - 2026-12-10
 
 ### 🐛 问题修复与数据安全 (Fixed & Safety)

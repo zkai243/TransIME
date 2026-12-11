@@ -76,7 +76,8 @@ public static partial class GlossaryHelper
         string result = translatedText;
         foreach (var (token, target) in map)
         {
-            result = Regex.Replace(result, Regex.Escape(token), target, RegexOptions.IgnoreCase);
+            string literalTarget = target;
+            result = Regex.Replace(result, Regex.Escape(token), _ => literalTarget, RegexOptions.IgnoreCase);
         }
         return result;
     }

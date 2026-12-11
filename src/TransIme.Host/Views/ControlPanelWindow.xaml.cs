@@ -33,7 +33,7 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v0.9.4";
+    private const string CurrentAppVersion = "v1.0.0";
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 
@@ -473,7 +473,7 @@ public partial class ControlPanelWindow : Window
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("TransIME-Updater/0.6");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"TransIME-Updater/{CurrentAppVersion.TrimStart('v', 'V')}");
             string json = await http.GetStringAsync("https://api.github.com/repos/zkai243/TransIME/releases/latest");
             using var doc = JsonDocument.Parse(json);
             string latestTag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
@@ -508,8 +508,15 @@ public partial class ControlPanelWindow : Window
 
     private static bool IsNewerVersion(string latestTag, string currentTag)
     {
-        if (Version.TryParse(latestTag.TrimStart('v', 'V'), out var latest) &&
-            Version.TryParse(currentTag.TrimStart('v', 'V'), out var current))
+        static string StripTag(string tag)
+        {
+            string s = tag.Trim().TrimStart('v', 'V');
+            int dash = s.IndexOf('-');
+            return dash > 0 ? s[..dash] : s;
+        }
+
+        if (Version.TryParse(StripTag(latestTag), out var latest) &&
+            Version.TryParse(StripTag(currentTag), out var current))
         {
             return latest > current;
         }

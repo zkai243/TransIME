@@ -94,10 +94,14 @@ public static class CodeNamingFormatter
             char c = input[i];
             if (char.IsAsciiLetterOrDigit(c))
             {
-                // Split existing camelCase boundaries like "userId" -> "user", "Id"
-                if (current.Length > 0 &&
+                // Split camelCase ("userId" -> "user", "Id") and acronym boundaries ("HTTPRequest" -> "HTTP", "Request")
+                bool lowerToUpper = current.Length > 0 && char.IsUpper(c) && char.IsLower(current[^1]);
+                bool acronymToWord = current.Length > 0 &&
                     char.IsUpper(c) &&
-                    char.IsLower(current[^1]))
+                    char.IsUpper(current[^1]) &&
+                    i + 1 < input.Length &&
+                    char.IsLower(input[i + 1]);
+                if (lowerToUpper || acronymToWord)
                 {
                     tokens.Add(current.ToString());
                     current.Clear();

@@ -69,11 +69,9 @@ public sealed class GlobalHotkeyManager : IDisposable
         return string.Join(" + ", parts);
     }
 
-    public bool Register(uint primaryModifiers = MOD_CONTROL | MOD_SHIFT, uint primaryVk = 0x44)
+    private void EnsureHwndSource()
     {
-        Unregister();
-        _primaryMods = primaryModifiers;
-        _primaryVk = primaryVk;
+        if (_hwndSource != null && _hwndSource.Handle != IntPtr.Zero) return;
 
         var parameters = new HwndSourceParameters("TransImeHotkeySink")
         {
@@ -87,8 +85,17 @@ public sealed class GlobalHotkeyManager : IDisposable
 
         _hwndSource = new HwndSource(parameters);
         _hwndSource.AddHook(WndProc);
+    }
 
-        _primaryRegistered = RegisterHotKey(_hwndSource.Handle, HotkeyIdPrimary, _primaryMods | MOD_NOREPEAT, _primaryVk);
+    public bool Register(uint primaryModifiers = MOD_CONTROL | MOD_SHIFT, uint primaryVk = 0x44)
+    {
+        Unregister();
+        _primaryMods = primaryModifiers;
+        _primaryVk = primaryVk;
+
+        EnsureHwndSource();
+
+        _primaryRegistered = RegisterHotKey(_hwndSource!.Handle, HotkeyIdPrimary, _primaryMods | MOD_NOREPEAT, _primaryVk);
         int err1 = _primaryRegistered ? 0 : Marshal.GetLastWin32Error();
 
         // Register Ctrl+Alt+T as secondary convenience hotkey unless it is already the primary
@@ -105,6 +112,10 @@ public sealed class GlobalHotkeyManager : IDisposable
 
     public void SetPopupHotkeysActive(bool active, bool enableEnterReplace)
     {
+        if (active)
+        {
+            EnsureHwndSource();
+        }
         if (_hwndSource == null || _hwndSource.Handle == IntPtr.Zero) return;
 
         if (active && !_escapeRegistered)

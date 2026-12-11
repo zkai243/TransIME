@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🚀 What's New in `v0.9.0`**
-> - **Developer Naming Case Cycling (`Ctrl+K`)**: In `ZH → EN` preview mode, press `Ctrl+K` (or click the preview button) to cycle through `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, and `CONSTANT_CASE`, then press `Space` to commit!
-> - **System Tray Enhancements**: Added one-click **Translate Clipboard** and live `繁` Traditional Chinese tray badge & toggle.
-> - **Key Reliability Fixes**: Fixed Space stalling on zero-candidate English strings in `librime`, numpad symbol leaks, ghost composing popups on window switch, and restoring saved candidate page size on startup.
+> **🎉 TransIME `v1.0.0` Stable Release is Out!**
+> - **Full Electron & Chromium Compatibility**: Native TSF PreservedKeys for reliable `Shift` tap & `Ctrl+Space` switching in WorkBuddy / Chrome / Electron, fixed `IS_PRIVATE` password-scope false positives, and `-fno-devirtualize` COM vtable hardening.
+> - **Persistent Per-App Mode Memory & Default English List**: Persists per-app Chinese/English states across restarts, with Control Panel management for default English apps and full JSON backup/restore.
+> - **Performance & Safety Hardening**: 70% smaller zero-stream `TransImeTsf.dll`, zero-rebuild candidate pill pool, atomic thread-safe ECDICT reload & expanded stemmer, atomic config/history saves, and DPAPI native memory zeroing.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v0.9.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
-| **Portable ZIP** | `TransIME-v0.9.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Installer (Recommended)** | `TransIME-Setup-v1.0.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
+| **Portable ZIP** | `TransIME-v1.0.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 

@@ -117,7 +117,8 @@ public sealed class AzureTranslatorProvider : ITranslationProvider, IDisposable
                     lastError = "Azure 翻译触发限流 (HTTP 429)，请稍后重试（草稿已保留）";
                     if (attempt < maxRetries)
                     {
-                        await Task.Delay(500 * (attempt + 1), cancellationToken);
+                        TimeSpan delay = GetRetryAfterDelay(resp, TimeSpan.FromMilliseconds(500 * (attempt + 1)));
+                        await Task.Delay(delay, cancellationToken);
                         continue;
                     }
                     return new TranslationResult(request.RequestId, false, string.Empty, lastError);
@@ -140,6 +141,14 @@ public sealed class AzureTranslatorProvider : ITranslationProvider, IDisposable
             {
                 lastError = $"Azure 翻译请求超时 ({timeoutSec}s)，请按 Enter 重试（草稿已保留）";
             }
+            catch (JsonException)
+            {
+                return new TranslationResult(
+                    request.RequestId,
+                    false,
+                    string.Empty,
+                    "Azure 返回格式异常（非有效 JSON），请检查终结点或网络代理（草稿已保留）");
+            }
             catch (HttpRequestException)
             {
                 lastError = "无法连接到 Azure 翻译服务，请检查网络或终结点地址（草稿已保留）";
@@ -152,6 +161,22 @@ public sealed class AzureTranslatorProvider : ITranslationProvider, IDisposable
         }
 
         return new TranslationResult(request.RequestId, false, string.Empty, lastError);
+    }
+
+    private static TimeSpan GetRetryAfterDelay(HttpResponseMessage resp, TimeSpan fallback)
+    {
+        var retryAfter = resp.Headers.RetryAfter;
+        if (retryAfter != null)
+        {
+            TimeSpan? candidate = retryAfter.Delta
+                ?? (retryAfter.Date.HasValue ? retryAfter.Date.Value - DateTimeOffset.UtcNow : null);
+            if (candidate.HasValue)
+            {
+                double ms = Math.Clamp(candidate.Value.TotalMilliseconds, 200, 3000);
+                return TimeSpan.FromMilliseconds(ms);
+            }
+        }
+        return fallback;
     }
 
     private static string? ExtractAzureTranslation(string responseJson)

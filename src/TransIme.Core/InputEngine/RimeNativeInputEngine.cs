@@ -254,7 +254,7 @@ patch:
         UserDataDir = userDataDir,
         DistributionName = "TransIME",
         DistributionCodeName = "TransIME",
-        DistributionVersion = "0.1.0",
+        DistributionVersion = "1.0.0",
         AppName = "rime.transime"
     };
 

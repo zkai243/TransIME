@@ -164,6 +164,14 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
                     continue;
                 }
             }
+            catch (JsonException)
+            {
+                return new TranslationResult(
+                    request.RequestId,
+                    false,
+                    string.Empty,
+                    "云端返回格式异常（非有效 JSON），请检查接口地址或网络代理（草稿已保留）");
+            }
             catch (HttpRequestException)
             {
                 lastError = "网络连接失败，请检查网络或接口地址（草稿已保留）";

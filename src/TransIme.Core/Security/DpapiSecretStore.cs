@@ -51,7 +51,9 @@ public sealed class DpapiSecretStore
         try
         {
             byte[] encryptedBytes = Protect(plainBytes, Entropy);
-            File.WriteAllBytes(targetPath, encryptedBytes);
+            string tempPath = targetPath + ".tmp";
+            File.WriteAllBytes(tempPath, encryptedBytes);
+            File.Move(tempPath, targetPath, overwrite: true);
         }
         finally
         {
@@ -182,7 +184,11 @@ public sealed class DpapiSecretStore
         {
             FreeBlob(ref dataIn);
             FreeBlob(ref entropyBlob);
-            if (dataOut.pbData != IntPtr.Zero) LocalFree(dataOut.pbData);
+            if (dataOut.pbData != IntPtr.Zero)
+            {
+                ZeroNativeMemory(dataOut.pbData, dataOut.cbData);
+                LocalFree(dataOut.pbData);
+            }
         }
     }
 
@@ -193,10 +199,20 @@ public sealed class DpapiSecretStore
         return new DATA_BLOB { cbData = bytes.Length, pbData = ptr };
     }
 
+    private static void ZeroNativeMemory(IntPtr ptr, int length)
+    {
+        if (ptr == IntPtr.Zero || length <= 0) return;
+        for (int i = 0; i < length; i++)
+        {
+            Marshal.WriteByte(ptr, i, 0);
+        }
+    }
+
     private static void FreeBlob(ref DATA_BLOB blob)
     {
         if (blob.pbData != IntPtr.Zero)
         {
+            ZeroNativeMemory(blob.pbData, blob.cbData);
             Marshal.FreeHGlobal(blob.pbData);
             blob.pbData = IntPtr.Zero;
             blob.cbData = 0;

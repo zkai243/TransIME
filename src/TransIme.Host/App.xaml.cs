@@ -207,6 +207,9 @@ public partial class App : System.Windows.Application
             Log("Started silently in System Tray (--minimized).");
         }
 
+        // Always wire HotkeyPressed so enabling the hotkey later in Control Panel works without restarting
+        _hotkeyManager.HotkeyPressed += OnSelectionHotkeyPressed;
+
         // Register global EN->ZH selection hotkey from user settings on a dedicated persistent HWND
         if (_settings.EnableSelectionHotkey)
         {
@@ -215,7 +218,6 @@ public partial class App : System.Windows.Application
                 ? _hotkeyManager.DisplayGesture
                 : $"{_hotkeyManager.DisplayGesture}（注册失败 Win32={_hotkeyManager.LastWin32Error}）";
             _controlPanel.UpdateHotkeyStatus(ok, statusGesture);
-            _hotkeyManager.HotkeyPressed += OnSelectionHotkeyPressed;
             Log($"Global hotkey {_hotkeyManager.DisplayGesture} registered={ok} (err={_hotkeyManager.LastWin32Error})");
         }
         else
