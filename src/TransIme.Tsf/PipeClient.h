@@ -59,7 +59,7 @@ private:
     bool EnsureConnected();
     bool WriteAllOverlapped(const char* data, DWORD len, DWORD timeoutMs);
     bool ReadChunkOverlapped(char* buf, DWORD bufSize, DWORD& outRead, DWORD timeoutMs);
-    bool SendAndReceiveLine(const std::string& jsonLine, std::string& outLine);
+    bool SendAndReceiveLine(const char* payload, DWORD payloadLen, std::string& outLine);
     static HostResponse ParseResponse(const std::string& jsonLine);
     static std::wstring BuildCurrentUserPipeName();
 

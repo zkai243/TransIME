@@ -50,6 +50,7 @@ public sealed class AppSettings
     public bool EnableOfflineWarmup { get; set; } = true;
     public bool FallbackToLocalNmtOnCloudError { get; set; } = true;
     public bool EnablePerAppModeMemory { get; set; } = true;
+    public string DefaultEnglishApps { get; set; } = string.Empty; // Optional comma/newline-separated process names defaulting to English direct mode (e.g. "windowsterminal,powershell,cmd")
     public bool EnablePanguSpacing { get; set; } = false;
     public bool EnableHistoryRecording { get; set; } = true;
     public bool AutoSpeakSelectionWord { get; set; } = false;

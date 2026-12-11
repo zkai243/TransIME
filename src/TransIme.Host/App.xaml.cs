@@ -108,9 +108,10 @@ public partial class App : System.Windows.Application
             () => _settings, _mockTranslator, _openAiTranslator, _azureTranslator, _localNmtTranslator);
 
         _historyStore = new TranslationHistoryStore();
+        _perAppModeStore = new PerAppModeStore();
 
         _stateMachine = new InputSessionStateMachine(
-            _inputEngine, _switchableTranslator, () => _settings, _ecdict, ResolveProcessName);
+            _inputEngine, _switchableTranslator, () => _settings, _ecdict, ResolveProcessName, _perAppModeStore);
         _stateMachine.TranslationCommitted += (src, dst, dir, isWord) =>
         {
             if (_settings.EnableHistoryRecording)
@@ -321,8 +322,9 @@ public partial class App : System.Windows.Application
     }
 
     private TranslationHistoryStore? _historyStore;
+    private PerAppModeStore? _perAppModeStore;
     private string _lastTrayModeKey = string.Empty;
-    private Icon? _dynamicTrayIcon;
+    private readonly Dictionary<string, Icon> _trayIconCache = new(StringComparer.Ordinal);
 
     private static readonly object HwndCacheLock = new();
     private static readonly Dictionary<ulong, (uint Pid, string Name)> HwndProcessCache = new();
@@ -409,32 +411,41 @@ public partial class App : System.Windows.Application
 
         try
         {
-            using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
+            if (!_trayIconCache.TryGetValue(label, out Icon? cachedIcon))
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(Color.Transparent);
+                using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    g.Clear(Color.Transparent);
 
-                using var bgBrush = new SolidBrush(Color.FromArgb(255, 10, 18, 36));
-                using var borderPen = new Pen(accent, 2.2f);
-                g.FillRectangle(bgBrush, 2, 2, 28, 28);
-                g.DrawRectangle(borderPen, 2, 2, 27, 27);
+                    using var bgBrush = new SolidBrush(Color.FromArgb(255, 10, 18, 36));
+                    using var borderPen = new Pen(accent, 2.2f);
+                    g.FillRectangle(bgBrush, 2, 2, 28, 28);
+                    g.DrawRectangle(borderPen, 2, 2, 27, 27);
 
-                float fontSize = label.Length > 1 ? 13.5f : 18.5f;
-                using var font = new Font("Microsoft YaHei UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-                using var textBrush = new SolidBrush(accent);
-                using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                g.DrawString(label, font, textBrush, new RectangleF(0, 1, 32, 32), sf);
+                    float fontSize = label.Length > 1 ? 13.5f : 18.5f;
+                    using var font = new Font("Microsoft YaHei UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+                    using var textBrush = new SolidBrush(accent);
+                    using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString(label, font, textBrush, new RectangleF(0, 1, 32, 32), sf);
+                }
+
+                IntPtr hIcon = bmp.GetHicon();
+                try
+                {
+                    cachedIcon = (Icon)Icon.FromHandle(hIcon).Clone();
+                }
+                finally
+                {
+                    DestroyIcon(hIcon);
+                }
+                _trayIconCache[label] = cachedIcon;
             }
 
-            IntPtr hIcon = bmp.GetHicon();
-            Icon? oldIcon = _dynamicTrayIcon;
-            _dynamicTrayIcon = (Icon)Icon.FromHandle(hIcon).Clone();
-            DestroyIcon(hIcon);
-            _trayIcon.Icon = _dynamicTrayIcon;
+            _trayIcon.Icon = cachedIcon;
             _trayIcon.Text = tooltip;
-            oldIcon?.Dispose();
         }
         catch { }
     }
@@ -625,6 +636,11 @@ public partial class App : System.Windows.Application
             _trayIcon.Dispose();
             _trayIcon = null;
         }
+        foreach (var icon in _trayIconCache.Values)
+        {
+            try { icon.Dispose(); } catch { }
+        }
+        _trayIconCache.Clear();
         _selectionCts?.Cancel();
         _selectionCts?.Dispose();
         _hotkeyManager?.Dispose();

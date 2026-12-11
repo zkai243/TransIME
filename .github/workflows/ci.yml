@@ -1,0 +1,96 @@
+name: Windows CI Build & Core Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  ci-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          $targetRef = if ("${{ github.event_name }}" -eq "pull_request") { "${{ github.event.pull_request.head.sha }}" } else { "${{ github.sha }}" }
+          git fetch --depth=1 origin $targetRef
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Configure MinGW-w64 toolchain
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "C:\ProgramData\mingw64\mingw64\bin",
+            "C:\msys64\mingw64\bin",
+            "C:\msys64\ucrt64\bin"
+          )
+          $found = $null
+          foreach ($dir in $candidates) {
+            if ((Test-Path (Join-Path $dir "g++.exe")) -and (Test-Path (Join-Path $dir "windres.exe"))) {
+              $found = $dir
+              break
+            }
+          }
+          if (-not $found) {
+            $gppCmd = Get-Command g++.exe -ErrorAction SilentlyContinue
+            if ($gppCmd) { $found = Split-Path -Parent $gppCmd.Source }
+          }
+          if (-not $found) {
+            throw "MinGW-w64 (g++.exe / windres.exe) not found on runner"
+          }
+          Write-Host "Using MinGW-w64 from: $found"
+          "W64DEVKIT_BIN=$found" >> $env:GITHUB_ENV
+          "$found" >> $env:GITHUB_PATH
+          & (Join-Path $found "g++.exe") --version | Select-Object -First 1
+
+      - name: Compile TransImeTsf.dll and TransImeUia.dll (-Werror)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+
+          & windres.exe "src\TransIme.Tsf\TransImeTsf.rc" -O coff -o "bin\TransImeTsf.res.o"
+          if ($LASTEXITCODE -ne 0) { throw "windres failed" }
+
+          & g++.exe -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -Werror -shared -DUNICODE -D_UNICODE `
+            -static -static-libgcc -static-libstdc++ `
+            "src\TransIme.Tsf\DllMain.cpp" `
+            "src\TransIme.Tsf\Register.cpp" `
+            "src\TransIme.Tsf\PipeClient.cpp" `
+            "src\TransIme.Tsf\EditSession.cpp" `
+            "src\TransIme.Tsf\TextService.cpp" `
+            "bin\TransImeTsf.res.o" `
+            "src\TransIme.Tsf\TransImeTsf.def" `
+            -o "bin\TransImeTsf.dll" `
+            -lole32 -loleaut32 -luuid -ladvapi32 -luser32
+          if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeTsf.dll" }
+
+          & g++.exe -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -Werror -shared -DUNICODE -D_UNICODE `
+            -static -static-libgcc -static-libstdc++ `
+            "src\TransIme.Uia\UiaHelper.cpp" `
+            -o "bin\TransImeUia.dll" `
+            -lole32 -loleaut32 -luuid
+          if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeUia.dll" }
+
+      - name: Build .NET 8 Host & run Core/Win32 tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet build src/TransIme.Host/TransIme.Host.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Failed to build TransIme.Host" }
+          dotnet run --project tests/TransIme.Core.Tests/TransIme.Core.Tests.csproj -c Release -- --skip-external-assets
+          if ($LASTEXITCODE -ne 0) { throw "Core/Win32 tests failed" }

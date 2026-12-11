@@ -21,47 +21,57 @@ internal static class Program
     private const uint VK_ESCAPE = 0x1B;
     private const uint VK_SPACE = 0x20;
 
-    private static async Task<int> Main()
+    private static async Task<int> Main(string[] args)
     {
-        var tests = new (string Name, Func<Task> Run)[]
+        bool skipExternalAssets = args.Any(a => a.Equals("--skip-external-assets", StringComparison.OrdinalIgnoreCase));
+
+        var tests = new (string Name, Func<Task> Run, bool RequiresExternalAssets)[]
         {
-            ("1. NormalFlow_DefaultChineseCommit_AndShortcutTranslateThenSpaceCommit", TestNormalFlowAsync),
-            ("2. Failure_PreservesChineseDraft_AndAllowsRetry", TestFailurePreservesDraftAsync),
-            ("3. CancelDuringSlowTranslation_PreservesDraft_AndDiscardsLateResult", TestCancelDiscardsLateResultAsync),
-            ("4. OutOfOrderResponses_OlderSlowResponseNeverOverwritesNewerPreview", TestOutOfOrderGuardAsync),
-            ("5. ContextChange_BlocksAutoCommit_UntilUserReconfirms", TestContextChangeGuardAsync),
-            ("6. CurrentUserAclNamedPipe_FullRoundtrip", TestNamedPipeRoundtripAsync),
-            ("7. DpapiSecretStore_EncryptsOnDisk_AndRoundtrips", TestDpapiSecretStoreAsync),
-            ("8. OpenAiCompatibleProvider_HandlesOk429And401", TestCloudProviderAsync),
-            ("9. NativeLibrimeEngine_ProducesRealChineseCandidates", TestNativeLibrimeAsync),
-            ("10. EcdictLocalDictionary_LoadsCoreCsv_AndResolvesWordsAndInflections", TestEcdictDictionaryAsync),
-            ("11. SelectionTranslationService_RoutesWordsLocally_AndSentencesToTranslator", TestSelectionRoutingAsync),
-            ("12. ClipboardRestoreGuard_NeverOverwritesUserUpdatedClipboard", TestClipboardRestoreGuardAsync),
-            ("13. AzureTranslatorProvider_SendsOcpApimHeaders_AndParsesV3Response", TestAzureTranslatorAsync),
-            ("14. LocalNmtProvider_TranslatesZhToEn_AndEnToZh_CompletelyOffline", TestLocalNmtOfflineAsync),
-            ("15. SymbolsAndPunctuation_CommitChinesePunctuation_AndPagingWorks", TestSymbolsAndBackspaceAsync),
-            ("16. ToggleEnglishMode_PassesThroughAllKeys_AndSwitchesBackCleanly", TestToggleEnglishModeAsync),
-            ("17. CustomTranslateShortcut_TriggersTranslation_AndSpaceCommitsEnglish", TestCustomTranslateShortcutAsync),
-            ("18. LocalNmtProvider_CancelMidFlight_NeverDesyncsSubsequentTranslation", TestLocalNmtCancelResilienceAsync),
-            ("19. MultiChannelDpapi_IsolatesKeys_AndLoopbackOllamaNeedsNoApiKey", TestMultiChannelSecretsAndLoopbackAsync),
-            ("20. CrossWindowSameContextVersion_DifferentHwnd_BlocksBlindAutoCommit", TestHwndCollisionContextGuardAsync),
-            ("21. LocalNmtProvider_MultiLineParagraphBatching_AndEnglishSpacePreservation", TestLocalNmtParagraphAndSpacingAsync),
-            ("22. UnicodeSurrogatePairBackspace_DeletesCompleteGraphemeWithoutBrokenUtf16", TestUnicodeGraphemeBackspaceAsync),
-            ("23. MainlandImePolish_ShiftUpper_DigitHalfWidthPunct_CtrlPeriod_ArrowSelect_DraftMode", TestMainlandImePolishAsync),
-            ("24. EnToZhInputMode_AutoDetect_AndSingleWordEcdictToggle", TestEnToZhInputAndEcdictToggleAsync),
-            ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync),
-            ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync),
-            ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync),
-            ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync),
-            ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync),
-            ("30. CloudErrorFallbackToOfflineNmt_HistoryMerge_AndSymbolCandidates", TestV080FeaturesAsync),
-            ("31. RawEnglishThenNumpadOrAsciiSymbol_NeverLeaksOutOfOrder_AndCommitsTogether", TestRawEnglishSymbolCommitAsync),
-            ("32. CodeNamingCycling_WindowSwitchDismissesComposing_AndZeroCandidateSpaceCommit", TestV090FeaturesAsync),
+            ("1. NormalFlow_DefaultChineseCommit_AndShortcutTranslateThenSpaceCommit", TestNormalFlowAsync, false),
+            ("2. Failure_PreservesChineseDraft_AndAllowsRetry", TestFailurePreservesDraftAsync, false),
+            ("3. CancelDuringSlowTranslation_PreservesDraft_AndDiscardsLateResult", TestCancelDiscardsLateResultAsync, false),
+            ("4. OutOfOrderResponses_OlderSlowResponseNeverOverwritesNewerPreview", TestOutOfOrderGuardAsync, false),
+            ("5. ContextChange_BlocksAutoCommit_UntilUserReconfirms", TestContextChangeGuardAsync, false),
+            ("6. CurrentUserAclNamedPipe_FullRoundtrip", TestNamedPipeRoundtripAsync, false),
+            ("7. DpapiSecretStore_EncryptsOnDisk_AndRoundtrips", TestDpapiSecretStoreAsync, false),
+            ("8. OpenAiCompatibleProvider_HandlesOk429And401", TestCloudProviderAsync, false),
+            ("9. NativeLibrimeEngine_ProducesRealChineseCandidates", TestNativeLibrimeAsync, true),
+            ("10. EcdictLocalDictionary_LoadsCoreCsv_AndResolvesWordsAndInflections", TestEcdictDictionaryAsync, true),
+            ("11. SelectionTranslationService_RoutesWordsLocally_AndSentencesToTranslator", TestSelectionRoutingAsync, true),
+            ("12. ClipboardRestoreGuard_NeverOverwritesUserUpdatedClipboard", TestClipboardRestoreGuardAsync, false),
+            ("13. AzureTranslatorProvider_SendsOcpApimHeaders_AndParsesV3Response", TestAzureTranslatorAsync, false),
+            ("14. LocalNmtProvider_TranslatesZhToEn_AndEnToZh_CompletelyOffline", TestLocalNmtOfflineAsync, true),
+            ("15. SymbolsAndPunctuation_CommitChinesePunctuation_AndPagingWorks", TestSymbolsAndBackspaceAsync, false),
+            ("16. ToggleEnglishMode_PassesThroughAllKeys_AndSwitchesBackCleanly", TestToggleEnglishModeAsync, false),
+            ("17. CustomTranslateShortcut_TriggersTranslation_AndSpaceCommitsEnglish", TestCustomTranslateShortcutAsync, false),
+            ("18. LocalNmtProvider_CancelMidFlight_NeverDesyncsSubsequentTranslation", TestLocalNmtCancelResilienceAsync, true),
+            ("19. MultiChannelDpapi_IsolatesKeys_AndLoopbackOllamaNeedsNoApiKey", TestMultiChannelSecretsAndLoopbackAsync, false),
+            ("20. CrossWindowSameContextVersion_DifferentHwnd_BlocksBlindAutoCommit", TestHwndCollisionContextGuardAsync, false),
+            ("21. LocalNmtProvider_MultiLineParagraphBatching_AndEnglishSpacePreservation", TestLocalNmtParagraphAndSpacingAsync, true),
+            ("22. UnicodeSurrogatePairBackspace_DeletesCompleteGraphemeWithoutBrokenUtf16", TestUnicodeGraphemeBackspaceAsync, false),
+            ("23. MainlandImePolish_ShiftUpper_DigitHalfWidthPunct_CtrlPeriod_ArrowSelect_DraftMode", TestMainlandImePolishAsync, false),
+            ("24. EnToZhInputMode_AutoDetect_AndSingleWordEcdictToggle", TestEnToZhInputAndEcdictToggleAsync, true),
+            ("25. BidirectionalSelection_GlossaryProtection_AndLlmThinkTagCleaning", TestV040FeaturesAsync, false),
+            ("26. PerAppModeMemory_PanguSpacing_AndHistoryStore", TestV050FeaturesAsync, false),
+            ("27. TranslationLruCache_ServesRepeatedLookups_AndHonorsBypassCache", TestTranslationLruCacheAsync, false),
+            ("28. MixedLanguageDetection_DefaultModeSwitch_Traditional_AndSmartCandidates", TestV060FeaturesAsync, false),
+            ("29. VModeCalculator_ChineseNumberRmb_AndVocabularyStarring", TestV070FeaturesAsync, false),
+            ("30. CloudErrorFallbackToOfflineNmt_HistoryMerge_AndSymbolCandidates", TestV080FeaturesAsync, false),
+            ("31. RawEnglishThenNumpadOrAsciiSymbol_NeverLeaksOutOfOrder_AndCommitsTogether", TestRawEnglishSymbolCommitAsync, false),
+            ("32. CodeNamingCycling_WindowSwitchDismissesComposing_AndZeroCandidateSpaceCommit", TestV090FeaturesAsync, false),
+            ("33. PerAppModePersistence_TrayModeMemory_AndDefaultEnglishApps", TestPerAppModePersistenceAndDefaultAppsAsync, false),
         };
 
         int passed = 0;
-        foreach (var (name, run) in tests)
+        int skipped = 0;
+        foreach (var (name, run, requiresExternalAssets) in tests)
         {
+            if (skipExternalAssets && requiresExternalAssets)
+            {
+                Console.WriteLine($"[SKIP] {name} (--skip-external-assets)");
+                skipped++;
+                continue;
+            }
             try
             {
                 await run();
@@ -75,7 +85,7 @@ internal static class Program
             }
         }
 
-        Console.WriteLine($"\nAll {passed}/{tests.Length} Phase 1 & Phase 2 acceptance tests PASSED.");
+        Console.WriteLine($"\nAll {passed}/{tests.Length - skipped} acceptance tests PASSED (skipped={skipped}).");
         return 0;
     }
 
@@ -1354,6 +1364,81 @@ internal static class Program
         var zeroSpace = smZero.HandleRequest(KeyDown(VK_SPACE));
         Require(zeroSpace.ShouldCommit && zeroSpace.CommitText == "github" && !zeroSpace.SessionActive,
             $"Expected zero-candidate Space to commit 'github' and exit, got commit='{zeroSpace.CommitText}' active={zeroSpace.SessionActive}");
+    }
+
+    private static Task TestPerAppModePersistenceAndDefaultAppsAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeAppModesTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new PerAppModeStore(tempDir);
+            var settings = new AppSettings
+            {
+                EnablePerAppModeMemory = true,
+                DefaultEnglishApps = "powershell.exe, cmd"
+            };
+            string? Resolver(ulong hwnd) => hwnd switch
+            {
+                1001 => "powershell",
+                2002 => "wechat",
+                3003 => "workbuddy",
+                4004 => "cmd",
+                _ => null
+            };
+
+            using (var sm1 = new InputSessionStateMachine(new BuiltinPinyinEngine(), new MockTranslationProvider(), () => settings, null, Resolver, store))
+            {
+                int snapshots = 0;
+                sm1.SnapshotChanged += _ => snapshots++;
+
+                // 1. DefaultEnglishApps preset auto-switches powershell to English direct mode + refreshes tray snapshot
+                sm1.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 1, Hwnd = 1001, Reason = "focus" });
+                Require(sm1.IsEnglishDirectMode, "Expected powershell to auto-enter English mode via DefaultEnglishApps");
+                Require(snapshots > 0, "Expected SnapshotChanged when DefaultEnglishApps switched mode");
+
+                // 2. Tray UI switch in WorkBuddy records into persistent per-app memory
+                sm1.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 3003, Reason = "focus" });
+                sm1.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: false);
+                Require(!sm1.IsEnglishDirectMode, "Expected WorkBuddy switched to Chinese via tray");
+
+                // 3. Explicit user toggle in powershell overrides DefaultEnglishApps preset to Chinese
+                sm1.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 3, Hwnd = 1001, Reason = "focus" });
+                Require(sm1.IsEnglishDirectMode, "Expected powershell still English via preset");
+                sm1.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 3, Hwnd = 1001 });
+                Require(!sm1.IsEnglishDirectMode, "Expected explicit toggle to switch powershell to Chinese");
+
+                // 4. Explicit English toggle in WeChat
+                sm1.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 4, Hwnd = 2002, Reason = "focus" });
+                sm1.SetInputModeFromUi(englishDirect: true, persistentDraft: false, enToZh: false);
+            }
+
+            // 5. Simulate full process restart with a brand-new PerAppModeStore + InputSessionStateMachine
+            var reloadedStore = new PerAppModeStore(tempDir);
+            using (var sm2 = new InputSessionStateMachine(new BuiltinPinyinEngine(), new MockTranslationProvider(), () => settings, null, Resolver, reloadedStore))
+            {
+                // WeChat remembered as English across restart (even though it was set via tray!)
+                sm2.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 1, Hwnd = 2002, Reason = "focus" });
+                Require(sm2.IsEnglishDirectMode, "Expected persisted English mode for WeChat after restart");
+
+                // WorkBuddy remembered as Chinese across restart
+                sm2.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 3003, Reason = "focus" });
+                Require(!sm2.IsEnglishDirectMode, "Expected persisted Chinese mode for WorkBuddy after restart");
+
+                // cmd matches DefaultEnglishApps preset -> auto-switches to English
+                sm2.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 3, Hwnd = 4004, Reason = "focus" });
+                Require(sm2.IsEnglishDirectMode, "Expected cmd to auto-enter English via DefaultEnglishApps after restart");
+
+                // powershell explicit override (Chinese) takes precedence over DefaultEnglishApps across restart!
+                sm2.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 4, Hwnd = 1001, Reason = "focus" });
+                Require(!sm2.IsEnglishDirectMode, "Expected persisted explicit Chinese override for powershell to beat DefaultEnglishApps");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+
+        return Task.CompletedTask;
     }
 
     private sealed class ZeroCandidateStubEngine : IChineseInputEngine

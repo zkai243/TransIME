@@ -63,6 +63,7 @@ public sealed class InputSessionStateMachine : IDisposable
     private readonly Func<AppSettings>? _settingsAccessor;
     private readonly EcdictLocalDictionary? _ecdict;
     private readonly Func<ulong, string?>? _processNameResolver;
+    private readonly PerAppModeStore? _perAppModeStore;
     private readonly Dictionary<string, bool> _perAppEnglishMode = new(StringComparer.OrdinalIgnoreCase);
     private string? _lastAppProcessName;
 
@@ -146,13 +147,23 @@ public sealed class InputSessionStateMachine : IDisposable
         ITranslationProvider translator,
         Func<AppSettings>? settingsAccessor = null,
         EcdictLocalDictionary? ecdict = null,
-        Func<ulong, string?>? processNameResolver = null)
+        Func<ulong, string?>? processNameResolver = null,
+        PerAppModeStore? perAppModeStore = null)
     {
         _inputEngine = inputEngine;
         _translator = translator;
         _settingsAccessor = settingsAccessor;
         _ecdict = ecdict;
         _processNameResolver = processNameResolver;
+        _perAppModeStore = perAppModeStore;
+
+        if (_perAppModeStore != null)
+        {
+            foreach (var kv in _perAppModeStore.Load())
+            {
+                _perAppEnglishMode[kv.Key] = kv.Value;
+            }
+        }
     }
 
     private bool MatchesDirectChineseShortcut(TsfRequest req)
@@ -399,6 +410,7 @@ public sealed class InputSessionStateMachine : IDisposable
             _isEnglishDirectMode = englishDirect;
             _isPersistentDraftMode = !englishDirect && persistentDraft;
             _isEnToZhInputMode = !englishDirect && !persistentDraft && enToZh;
+            RememberAppModeLocked(_currentHwnd, _isEnglishDirectMode);
             ResetSessionToIdleLocked();
             LogLocked($"Tray mode switch -> English={_isEnglishDirectMode}, Draft={_isPersistentDraftMode}, EnToZh={_isEnToZhInputMode}");
         }
@@ -600,10 +612,16 @@ public sealed class InputSessionStateMachine : IDisposable
                     !string.Equals(appName, _lastAppProcessName, StringComparison.OrdinalIgnoreCase))
                 {
                     _lastAppProcessName = appName;
-                    if (_perAppEnglishMode.TryGetValue(appName, out bool rememberedMode) &&
-                        rememberedMode != _isEnglishDirectMode)
+                    bool hasTargetMode = _perAppEnglishMode.TryGetValue(appName, out bool targetMode);
+                    if (!hasTargetMode && IsDefaultEnglishAppLocked(appName))
                     {
-                        _isEnglishDirectMode = rememberedMode;
+                        hasTargetMode = true;
+                        targetMode = true;
+                    }
+
+                    if (hasTargetMode && targetMode != _isEnglishDirectMode)
+                    {
+                        _isEnglishDirectMode = targetMode;
                         changed = true;
                         LogLocked($"Auto-restored mode for '{appName}' -> {(_isEnglishDirectMode ? "English Direct" : "Chinese")}");
                     }
@@ -632,6 +650,26 @@ public sealed class InputSessionStateMachine : IDisposable
         };
     }
 
+    private bool IsDefaultEnglishAppLocked(string appName)
+    {
+        string? configured = _settingsAccessor?.Invoke().DefaultEnglishApps;
+        if (string.IsNullOrWhiteSpace(configured)) return false;
+
+        foreach (string rawEntry in configured.Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string entry = rawEntry.Trim();
+            if (entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                entry = entry[..^4];
+            }
+            if (entry.Length > 0 && string.Equals(entry, appName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void RememberAppModeLocked(ulong hwnd, bool isEnglishMode)
     {
         if (!(_settingsAccessor?.Invoke().EnablePerAppModeMemory ?? true) || _processNameResolver == null) return;
@@ -639,7 +677,12 @@ public sealed class InputSessionStateMachine : IDisposable
         if (!string.IsNullOrEmpty(appName))
         {
             _lastAppProcessName = appName;
+            bool changed = !_perAppEnglishMode.TryGetValue(appName, out bool existing) || existing != isEnglishMode;
             _perAppEnglishMode[appName] = isEnglishMode;
+            if (changed && _perAppModeStore != null)
+            {
+                _perAppModeStore.Save(_perAppEnglishMode);
+            }
         }
     }
 

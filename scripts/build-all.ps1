@@ -64,7 +64,7 @@ if ($needsTsfBuild) {
 
 Write-Host "=== 1b. Compiling Native UIA Helper (TransImeUia.dll) ===" -ForegroundColor Cyan
 $uiaOut = Join-Path $binDir "TransImeUia.dll"
-& $gpp -std=c++20 -O2 -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+& $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
     -static -static-libgcc -static-libstdc++ `
     (Join-Path $root "src\TransIme.Uia\UiaHelper.cpp") `
     -o $uiaOut `

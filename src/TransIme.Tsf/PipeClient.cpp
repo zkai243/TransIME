@@ -1,7 +1,9 @@
 #include "PipeClient.h"
 
+#include <cinttypes>
+#include <cstdio>
+#include <cstdlib>
 #include <sddl.h>
-#include <sstream>
 #include <vector>
 
 namespace {
@@ -107,11 +109,10 @@ int64_t ExtractJsonInt64(const std::string& json, const char* key, int64_t defau
     if (pos == std::string::npos) return defaultVal;
     pos += pattern.size();
     while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) ++pos;
-    try {
-        return std::stoll(json.substr(pos));
-    } catch (...) {
-        return defaultVal;
-    }
+    if (pos >= json.size()) return defaultVal;
+    char* endPtr = nullptr;
+    long long parsed = std::strtoll(json.c_str() + pos, &endPtr, 10);
+    return (endPtr != json.c_str() + pos) ? static_cast<int64_t>(parsed) : defaultVal;
 }
 
 std::string ExtractJsonString(const std::string& json, const char* key) {
@@ -282,13 +283,15 @@ bool PipeClient::ReadChunkOverlapped(char* buf, DWORD bufSize, DWORD& outRead, D
     return outRead > 0;
 }
 
-bool PipeClient::SendAndReceiveLine(const std::string& jsonLine, std::string& outLine) {
+bool PipeClient::SendAndReceiveLine(const char* payload, DWORD payloadLen, std::string& outLine) {
+    if (!payload || payloadLen == 0) {
+        return false;
+    }
     if (!EnsureConnected()) {
         return false;
     }
 
-    std::string payload = jsonLine + "\n";
-    if (!WriteAllOverlapped(payload.data(), static_cast<DWORD>(payload.size()), kPipeWriteTimeoutMs)) {
+    if (!WriteAllOverlapped(payload, payloadLen, kPipeWriteTimeoutMs)) {
         m_lastConnectFailTick = GetTickCount64();
         Close();
         return false;
@@ -352,24 +355,31 @@ HostResponse PipeClient::SendKeyEvent(
     int caretX,
     int caretY,
     int caretHeight) {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"type\":\"" << eventType << "\","
-        << "\"vkCode\":" << vkCode << ","
-        << "\"scanCode\":" << scanCode << ","
-        << "\"ctrl\":" << (ctrl ? "true" : "false") << ","
-        << "\"shift\":" << (shift ? "true" : "false") << ","
-        << "\"alt\":" << (alt ? "true" : "false") << ","
-        << "\"capsLock\":" << (capsLock ? "true" : "false") << ","
-        << "\"contextVersion\":" << contextVersion << ","
-        << "\"hwnd\":" << hwnd << ","
-        << "\"caretX\":" << caretX << ","
-        << "\"caretY\":" << caretY << ","
-        << "\"caretHeight\":" << caretHeight
-        << "}";
+    char buf[384];
+    int n = std::snprintf(
+        buf, sizeof(buf),
+        "{\"type\":\"%s\",\"vkCode\":%" PRIu32 ",\"scanCode\":%" PRIu32
+        ",\"ctrl\":%s,\"shift\":%s,\"alt\":%s,\"capsLock\":%s"
+        ",\"contextVersion\":%" PRId64 ",\"hwnd\":%" PRIu64
+        ",\"caretX\":%d,\"caretY\":%d,\"caretHeight\":%d}\n",
+        eventType ? eventType : "",
+        vkCode,
+        scanCode,
+        ctrl ? "true" : "false",
+        shift ? "true" : "false",
+        alt ? "true" : "false",
+        capsLock ? "true" : "false",
+        contextVersion,
+        hwnd,
+        caretX,
+        caretY,
+        caretHeight);
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(buf)) {
+        return HostResponse{};
+    }
 
     std::string reply;
-    if (!SendAndReceiveLine(oss.str(), reply)) {
+    if (!SendAndReceiveLine(buf, static_cast<DWORD>(n), reply)) {
         return HostResponse{};
     }
     return ParseResponse(reply);
@@ -379,16 +389,20 @@ HostResponse PipeClient::SendContextChanged(
     int64_t contextVersion,
     uint64_t hwnd,
     const char* reason) {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"type\":\"context_changed\","
-        << "\"contextVersion\":" << contextVersion << ","
-        << "\"hwnd\":" << hwnd << ","
-        << "\"reason\":\"" << reason << "\""
-        << "}";
+    char buf[256];
+    int n = std::snprintf(
+        buf, sizeof(buf),
+        "{\"type\":\"context_changed\",\"contextVersion\":%" PRId64
+        ",\"hwnd\":%" PRIu64 ",\"reason\":\"%s\"}\n",
+        contextVersion,
+        hwnd,
+        reason ? reason : "");
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(buf)) {
+        return HostResponse{};
+    }
 
     std::string reply;
-    if (!SendAndReceiveLine(oss.str(), reply)) {
+    if (!SendAndReceiveLine(buf, static_cast<DWORD>(n), reply)) {
         return HostResponse{};
     }
     return ParseResponse(reply);
@@ -400,18 +414,22 @@ HostResponse PipeClient::SendToggleAsciiMode(
     int caretX,
     int caretY,
     int caretHeight) {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"type\":\"toggle_ascii_mode\","
-        << "\"contextVersion\":" << contextVersion << ","
-        << "\"hwnd\":" << hwnd << ","
-        << "\"caretX\":" << caretX << ","
-        << "\"caretY\":" << caretY << ","
-        << "\"caretHeight\":" << caretHeight
-        << "}";
+    char buf[256];
+    int n = std::snprintf(
+        buf, sizeof(buf),
+        "{\"type\":\"toggle_ascii_mode\",\"contextVersion\":%" PRId64
+        ",\"hwnd\":%" PRIu64 ",\"caretX\":%d,\"caretY\":%d,\"caretHeight\":%d}\n",
+        contextVersion,
+        hwnd,
+        caretX,
+        caretY,
+        caretHeight);
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(buf)) {
+        return HostResponse{};
+    }
 
     std::string reply;
-    if (!SendAndReceiveLine(oss.str(), reply)) {
+    if (!SendAndReceiveLine(buf, static_cast<DWORD>(n), reply)) {
         return HostResponse{};
     }
     return ParseResponse(reply);
@@ -420,15 +438,19 @@ HostResponse PipeClient::SendToggleAsciiMode(
 HostResponse PipeClient::PollPendingCommit(
     int64_t contextVersion,
     uint64_t hwnd) {
-    std::ostringstream oss;
-    oss << "{"
-        << "\"type\":\"poll_commit\","
-        << "\"contextVersion\":" << contextVersion << ","
-        << "\"hwnd\":" << hwnd
-        << "}";
+    char buf[192];
+    int n = std::snprintf(
+        buf, sizeof(buf),
+        "{\"type\":\"poll_commit\",\"contextVersion\":%" PRId64
+        ",\"hwnd\":%" PRIu64 "}\n",
+        contextVersion,
+        hwnd);
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(buf)) {
+        return HostResponse{};
+    }
 
     std::string reply;
-    if (!SendAndReceiveLine(oss.str(), reply)) {
+    if (!SendAndReceiveLine(buf, static_cast<DWORD>(n), reply)) {
         return HostResponse{};
     }
     return ParseResponse(reply);

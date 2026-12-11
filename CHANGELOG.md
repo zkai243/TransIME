@@ -4,6 +4,21 @@
 
 ---
 
+## [v0.9.2] - 2026-12-10
+
+### ✨ 新增功能与体验优化 (Added & Improved)
+- **按应用记忆中/英模式跨重启持久化 & 默认英文应用预设**：新增 `PerAppModeStore`（持久化至 `%LOCALAPPDATA%\TransIME\app-modes.json`），重启 TransIME 或电脑后自动恢复各应用的中/英输入记忆；支持 `DefaultEnglishApps` 配置项按进程名预设默认英文直出应用（用户手动切换仍优先覆盖）。
+- **托盘切换模式同步写入按应用记忆**：通过系统托盘菜单切换中/英模式时同步记录当前应用的模式偏好，切出再切回不再被旧状态覆盖。
+- **TSF `Activate` 初始状态即时同步**：按 `Win + Space` 激活 TransIME 时主动向 Host 同步当前焦点窗口状态与中/英模式，消除首次按键前的状态不同步窗口。
+- **动态托盘图标缓存**：缓存 `中` / `EN` / `译` / `草` / `繁` 5 枚动态徽章图标，消除每次按 `Shift` 切换模式时的 GDI+ 重复分配，并在退出时统一释放句柄。
+- **TSF IPC 按键热路径零流分配**：将 `PipeClient` 的 JSON 序列化由 `std::ostringstream` 改为栈上 `snprintf` 缓冲区、整数解析由 `std::stoll(substr)` 改为 `std::strtoll`，降低目标应用 UI 线程按键延迟。
+
+### 🛡️ 稳定性加固与工程保障 (Hardening & CI)
+- **UIA 选区取词 DLL 加固（`TransImeUia.dll`）**：移除在 `DllMain` Loader Lock 期间析构 COM 的 `thread_local` 持有者，改为单次调用内显式 `CoInitializeEx` / `Release` / `CoUninitialize`；并在构建脚本中为 `TransImeUia.dll` 同步启用 `-fno-devirtualize`。
+- **新增日常 Windows CI 工作流**：新增 `.github/workflows/ci.yml`，在 `push main` 和 PR 时自动以 `-Werror` 编译 `TransImeTsf.dll` / `TransImeUia.dll`、构建 `TransIme.Host` 并运行核心自动化测试。
+
+---
+
 ## [v0.9.1] - 2026-12-10
 
 ### 🐛 问题修复 (Fixed)

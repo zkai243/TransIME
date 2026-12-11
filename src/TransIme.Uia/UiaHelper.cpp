@@ -10,49 +10,25 @@ constexpr CLSID kClsidCUIAutomation8 = {
     0xe22ad333, 0xb25f, 0x460c, { 0x83, 0xd0, 0x05, 0x81, 0x10, 0x73, 0x95, 0xc9 }
 };
 
-struct ThreadLocalUiaHolder {
-    bool comInitialized = false;
+IUIAutomation* CreateUiAutomationInstance() {
     IUIAutomation* pAutomation = nullptr;
+    HRESULT hr = CoCreateInstance(
+        kClsidCUIAutomation8,
+        nullptr,
+        CLSCTX_INPROC_SERVER,
+        IID_IUIAutomation,
+        reinterpret_cast<void**>(&pAutomation));
 
-    IUIAutomation* Get() {
-        if (pAutomation) return pAutomation;
-
-        HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        if (SUCCEEDED(hrCo)) {
-            comInitialized = true;
-        }
-
-        HRESULT hr = CoCreateInstance(
-            kClsidCUIAutomation8,
+    if (FAILED(hr) || !pAutomation) {
+        CoCreateInstance(
+            CLSID_CUIAutomation,
             nullptr,
             CLSCTX_INPROC_SERVER,
             IID_IUIAutomation,
             reinterpret_cast<void**>(&pAutomation));
-
-        if (FAILED(hr) || !pAutomation) {
-            CoCreateInstance(
-                CLSID_CUIAutomation,
-                nullptr,
-                CLSCTX_INPROC_SERVER,
-                IID_IUIAutomation,
-                reinterpret_cast<void**>(&pAutomation));
-        }
-        return pAutomation;
     }
-
-    ~ThreadLocalUiaHolder() {
-        if (pAutomation) {
-            pAutomation->Release();
-            pAutomation = nullptr;
-        }
-        if (comInitialized) {
-            CoUninitialize();
-            comInitialized = false;
-        }
-    }
-};
-
-thread_local ThreadLocalUiaHolder tls_uia;
+    return pAutomation;
+}
 
 } // namespace
 
@@ -60,8 +36,18 @@ extern "C" __declspec(dllexport) int __stdcall GetFocusedSelectionText(wchar_t* 
     if (!outBuf || maxChars <= 1) return 0;
     outBuf[0] = L'\0';
 
-    IUIAutomation* pAutomation = tls_uia.Get();
-    if (!pAutomation) return 0;
+    // Manage COM lifetime strictly per call so COM Release/CoUninitialize never run
+    // inside a thread_local destructor under the OS DLL loader lock.
+    HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    bool comInitialized = SUCCEEDED(hrCo);
+
+    IUIAutomation* pAutomation = CreateUiAutomationInstance();
+    if (!pAutomation) {
+        if (comInitialized) {
+            CoUninitialize();
+        }
+        return 0;
+    }
 
     int copied = 0;
     IUIAutomationElement* pFocused = nullptr;
@@ -115,6 +101,11 @@ extern "C" __declspec(dllexport) int __stdcall GetFocusedSelectionText(wchar_t* 
             pPatternUnk->Release();
         }
         pFocused->Release();
+    }
+
+    pAutomation->Release();
+    if (comInitialized) {
+        CoUninitialize();
     }
 
     return copied;

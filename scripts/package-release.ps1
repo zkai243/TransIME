@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$version = "v0.9.1"
+$version = "v0.9.2"
 $releaseRoot = Join-Path $root "release"
 $pkgName = "TransIME-$version-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName
@@ -52,7 +52,7 @@ New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 Write-Host "=== 2. Building Release Native UIA + .NET Host ===" -ForegroundColor Cyan
 $binDir = Join-Path $root "bin"
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-& $gpp -std=c++20 -O2 -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+& $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
     -static -static-libgcc -static-libstdc++ `
     (Join-Path $root "src\TransIme.Uia\UiaHelper.cpp") `
     -o (Join-Path $binDir "TransImeUia.dll") `

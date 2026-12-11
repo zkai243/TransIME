@@ -78,6 +78,16 @@ STDMETHODIMP TextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
     ITfDocumentMgr* pDocMgrFocus = nullptr;
     if (SUCCEEDED(m_pThreadMgr->GetFocus(&pDocMgrFocus)) && pDocMgrFocus) {
         AdviseTextEditSink(pDocMgrFocus);
+        ITfContext* pTopContext = nullptr;
+        uint64_t hwnd = 0;
+        if (SUCCEEDED(pDocMgrFocus->GetTop(&pTopContext)) && pTopContext) {
+            hwnd = GetCurrentFocusHwnd(pTopContext);
+            pTopContext->Release();
+        } else {
+            hwnd = reinterpret_cast<uint64_t>(GetFocus());
+        }
+        HostResponse resp = m_pipeClient.SendContextChanged(m_contextVersion, hwnd, "activate");
+        SyncStateFromResponse(resp);
         pDocMgrFocus->Release();
     }
 
