@@ -136,7 +136,8 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
                     lastError = "云端接口触发限流 (HTTP 429)，请稍后按 Enter 重试（草稿已保留）";
                     if (attempt < maxRetries)
                     {
-                        await Task.Delay(500 * (attempt + 1), cancellationToken);
+                        TimeSpan delay = GetRetryAfterDelay(resp, TimeSpan.FromMilliseconds(500 * (attempt + 1)));
+                        await Task.Delay(delay, cancellationToken);
                         continue;
                     }
                     return new TranslationResult(request.RequestId, false, string.Empty, lastError);
@@ -219,6 +220,22 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
             }
         }
         return null;
+    }
+
+    private static TimeSpan GetRetryAfterDelay(HttpResponseMessage resp, TimeSpan fallback)
+    {
+        var retryAfter = resp.Headers.RetryAfter;
+        if (retryAfter != null)
+        {
+            TimeSpan? candidate = retryAfter.Delta
+                ?? (retryAfter.Date.HasValue ? retryAfter.Date.Value - DateTimeOffset.UtcNow : null);
+            if (candidate.HasValue)
+            {
+                double ms = Math.Clamp(candidate.Value.TotalMilliseconds, 200, 3000);
+                return TimeSpan.FromMilliseconds(ms);
+            }
+        }
+        return fallback;
     }
 
     public void Dispose()

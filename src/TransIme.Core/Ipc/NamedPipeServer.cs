@@ -19,11 +19,12 @@ public sealed class NamedPipeServer : IDisposable
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private const int ListenerConcurrency = 2;
     private readonly Func<TsfRequest, HostReply> _handler;
     private readonly CancellationTokenSource _cts = new();
     private readonly string _pipeName;
     private readonly PipeSecurity _pipeSecurity;
-    private Task? _acceptLoopTask;
+    private Task[]? _acceptLoopTasks;
 
     public string PipeName => _pipeName;
     public event Action<string>? LogEvent;
@@ -58,8 +59,12 @@ public sealed class NamedPipeServer : IDisposable
 
     public void Start()
     {
-        _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
-        LogEvent?.Invoke($"NamedPipeServer listening on \\\\.\\pipe\\{_pipeName} (ACL restricted to current user)");
+        _acceptLoopTasks = new Task[ListenerConcurrency];
+        for (int i = 0; i < ListenerConcurrency; i++)
+        {
+            _acceptLoopTasks[i] = Task.Run(() => AcceptLoopAsync(_cts.Token));
+        }
+        LogEvent?.Invoke($"NamedPipeServer listening on \\\\.\\pipe\\{_pipeName} (ACL restricted to current user, listeners={ListenerConcurrency})");
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)

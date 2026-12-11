@@ -8,7 +8,9 @@ import sentencepiece as spm
 # Match whitespace adjacent to CJK characters or fullwidth CJK punctuation, preserving spaces between Latin/ASCII tokens
 _CJK_CHAR = r"\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef"
 _RE_CJK_SPACE = re.compile(rf"(?<=[{_CJK_CHAR}])\s+|\s+(?=[{_CJK_CHAR}])")
-_RE_SENTENCE_SPLIT = re.compile(r"(?<=[。！？；.!?;])\s*")
+# Split on CJK sentence terminators unconditionally, and on ASCII .!?; only when followed by whitespace
+# so URLs (github.com), versions (v0.9.2), decimals (3.14), and filenames (Program.cs) are never broken mid-token.
+_RE_SENTENCE_SPLIT = re.compile(r"(?<=[。！？；])\s*|(?<=[.!?;])\s+")
 
 
 def clean_en2zh_spacing(text: str) -> str:

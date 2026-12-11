@@ -64,6 +64,7 @@ public sealed class RimeNativeInputEngine : IChineseInputEngine
 
         Directory.CreateDirectory(userDataDir);
         EnsureUserCustomDictExists(userDataDir);
+        EnsureInitialPageSizeCustomYaml(userDataDir, _pageSize);
 
         var traits = CreateTraits(sharedDataDir, userDataDir);
         RimeSetup(ref traits);
@@ -225,6 +226,22 @@ patch:
             File.WriteAllText(path,
                 "# TransIME user custom dictionary\n---\nname: user_custom\nversion: \"1.0\"\nsort: by_weight\n...\n",
                 new UTF8Encoding(false));
+        }
+    }
+
+    private static void EnsureInitialPageSizeCustomYaml(string userDataDir, int pageSize)
+    {
+        try
+        {
+            string defaultCustomPath = Path.Combine(userDataDir, "default.custom.yaml");
+            string desiredYaml = $"patch:\n  menu/page_size: {pageSize}\n";
+            if (!File.Exists(defaultCustomPath) || File.ReadAllText(defaultCustomPath) != desiredYaml)
+            {
+                File.WriteAllText(defaultCustomPath, desiredYaml, new UTF8Encoding(false));
+            }
+        }
+        catch
+        {
         }
     }
 

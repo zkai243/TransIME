@@ -670,6 +670,49 @@ public sealed class InputSessionStateMachine : IDisposable
         return false;
     }
 
+    public Dictionary<string, bool> ExportPerAppModes()
+    {
+        lock (_sync)
+        {
+            return new Dictionary<string, bool>(_perAppEnglishMode, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    public int ImportPerAppModes(IReadOnlyDictionary<string, bool>? modes)
+    {
+        if (modes == null || modes.Count == 0) return 0;
+        int imported = 0;
+        lock (_sync)
+        {
+            foreach (var kv in modes)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key))
+                {
+                    _perAppEnglishMode[kv.Key.Trim()] = kv.Value;
+                    imported++;
+                }
+            }
+            if (imported > 0 && _perAppModeStore != null)
+            {
+                _perAppModeStore.Save(_perAppEnglishMode);
+            }
+        }
+        return imported;
+    }
+
+    public int ClearPerAppModes()
+    {
+        int removed;
+        lock (_sync)
+        {
+            removed = _perAppEnglishMode.Count;
+            _perAppEnglishMode.Clear();
+            _perAppModeStore?.Save(_perAppEnglishMode);
+            LogLocked($"Cleared {removed} remembered per-app input modes.");
+        }
+        return removed;
+    }
+
     private void RememberAppModeLocked(ulong hwnd, bool isEnglishMode)
     {
         if (!(_settingsAccessor?.Invoke().EnablePerAppModeMemory ?? true) || _processNameResolver == null) return;

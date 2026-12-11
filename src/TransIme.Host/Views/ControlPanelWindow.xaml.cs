@@ -11,6 +11,7 @@ using TransIme.Core.History;
 using TransIme.Core.InputEngine;
 using TransIme.Core.Security;
 using TransIme.Core.Selection;
+using TransIme.Core.StateMachine;
 using TransIme.Core.Translation;
 using TransIme.Host.Native;
 
@@ -25,13 +26,14 @@ public partial class ControlPanelWindow : Window
     private readonly SelectionPopupWindow _selectionPopup;
     private readonly GlobalHotkeyManager _hotkeyManager;
     private readonly IChineseInputEngine _inputEngine;
+    private readonly InputSessionStateMachine _stateMachine;
     private readonly SettingsStore _settingsStore;
     private readonly DpapiSecretStore _secretStore;
     private readonly TranslationHistoryStore _historyStore;
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v0.9.2";
+    private const string CurrentAppVersion = "v0.9.3";
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 
@@ -43,6 +45,7 @@ public partial class ControlPanelWindow : Window
         SelectionPopupWindow selectionPopup,
         GlobalHotkeyManager hotkeyManager,
         IChineseInputEngine inputEngine,
+        InputSessionStateMachine stateMachine,
         SettingsStore settingsStore,
         DpapiSecretStore secretStore,
         TranslationHistoryStore historyStore,
@@ -58,6 +61,7 @@ public partial class ControlPanelWindow : Window
         _selectionPopup = selectionPopup;
         _hotkeyManager = hotkeyManager;
         _inputEngine = inputEngine;
+        _stateMachine = stateMachine;
         _settingsStore = settingsStore;
         _secretStore = secretStore;
         _historyStore = historyStore;
@@ -115,6 +119,7 @@ public partial class ControlPanelWindow : Window
         OfflineWarmupCheckBox.IsChecked = _settings.EnableOfflineWarmup;
         CloudFallbackNmtCheckBox.IsChecked = _settings.FallbackToLocalNmtOnCloudError;
         PerAppModeMemoryCheckBox.IsChecked = _settings.EnablePerAppModeMemory;
+        DefaultEnglishAppsBox.Text = _settings.DefaultEnglishApps;
         PanguSpacingCheckBox.IsChecked = _settings.EnablePanguSpacing;
         AutoSpeakWordCheckBox.IsChecked = _settings.AutoSpeakSelectionWord;
         EnableHistoryCheckBox.IsChecked = _settings.EnableHistoryRecording;
@@ -895,11 +900,32 @@ public partial class ControlPanelWindow : Window
         LogTextBox.Clear();
     }
 
+    private void SaveDefaultEnglishApps_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.DefaultEnglishApps = (DefaultEnglishAppsBox.Text ?? string.Empty).Trim();
+        _settingsStore.Save(_settings);
+        PerAppModesStatusText.Text = string.IsNullOrEmpty(_settings.DefaultEnglishApps)
+            ? "已清空默认英文直出应用名单。"
+            : $"已保存默认英文直出名单：{_settings.DefaultEnglishApps}";
+        PerAppModesStatusText.Visibility = Visibility.Visible;
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Saved DefaultEnglishApps: '{_settings.DefaultEnglishApps}'");
+    }
+
+    private void ClearPerAppModes_Click(object sender, RoutedEventArgs e)
+    {
+        int removed = _stateMachine.ClearPerAppModes();
+        PerAppModesStatusText.Text = removed > 0
+            ? $"已清除 {removed} 条已记忆的应用中/英模式记录。"
+            : "当前暂无已记忆的应用模式记录。";
+        PerAppModesStatusText.Visibility = Visibility.Visible;
+    }
+
     private sealed record SettingsBackupPayload(
         string Version,
         DateTime ExportedUtc,
         AppSettings Settings,
-        List<HistoryEntry> History);
+        List<HistoryEntry> History,
+        Dictionary<string, bool>? PerAppModes = null);
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
@@ -913,16 +939,18 @@ public partial class ControlPanelWindow : Window
 
         try
         {
+            var perAppModes = _stateMachine.ExportPerAppModes();
             var payload = new SettingsBackupPayload(
                 CurrentAppVersion,
                 DateTime.UtcNow,
                 _settings,
-                _historyStore.GetAll().ToList());
+                _historyStore.GetAll().ToList(),
+                perAppModes);
             string json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(dlg.FileName, json, new System.Text.UTF8Encoding(false));
-            BackupStatusText.Text = $"已导出备份至：{Path.GetFileName(dlg.FileName)}（含 {payload.History.Count} 条历史/生词记录）";
+            BackupStatusText.Text = $"已导出备份至：{Path.GetFileName(dlg.FileName)}（含 {payload.History.Count} 条历史/生词、{perAppModes.Count} 条应用记忆）";
             BackupStatusText.Visibility = Visibility.Visible;
-            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Exported settings & vocabulary backup -> {dlg.FileName}");
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Exported settings, {perAppModes.Count} app modes & vocabulary backup -> {dlg.FileName}");
         }
         catch (Exception ex)
         {
@@ -931,7 +959,7 @@ public partial class ControlPanelWindow : Window
         }
     }
 
-    private void ImportBackup_Click(object sender, RoutedEventArgs e)
+    private async void ImportBackup_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
@@ -961,14 +989,28 @@ public partial class ControlPanelWindow : Window
             int mergedCount = payload.History is { Count: > 0 }
                 ? _historyStore.MergeEntries(payload.History)
                 : 0;
+            int importedAppModes = _stateMachine.ImportPerAppModes(payload.PerAppModes);
 
             _initializing = true;
             LoadSettingsToUi();
             _initializing = false;
 
-            BackupStatusText.Text = $"已成功恢复配置（版本 {payload.Version}），并合并 {mergedCount} 条历史/生词记录！";
+            if (_inputEngine is RimeNativeInputEngine rime)
+            {
+                string schemaId = _settings.RimeSchemaId;
+                bool fuzzy = _settings.EnableFuzzyPinyin;
+                int pageSize = _settings.CandidatePageSize;
+                await Task.Run(() =>
+                {
+                    rime.SwitchSchema(schemaId);
+                    rime.ConfigurePreferences(fuzzy, pageSize);
+                });
+                EngineBadgeText.Text = _inputEngine.EngineName;
+            }
+
+            BackupStatusText.Text = $"已成功恢复配置（版本 {payload.Version}），合并 {mergedCount} 条历史/生词、{importedAppModes} 条应用记忆！";
             BackupStatusText.Visibility = Visibility.Visible;
-            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Imported backup from {dlg.FileName} (merged {mergedCount} history entries).");
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Imported backup from {dlg.FileName} (merged {mergedCount} history, {importedAppModes} app modes).");
         }
         catch (Exception ex)
         {

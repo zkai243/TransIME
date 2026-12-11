@@ -48,9 +48,16 @@ public partial class FloatingPreviewWindow : Window
         return brush;
     }
 
+    private sealed record CandidatePillSlot(Border Pill, TextBlock IndexText, TextBlock WordText);
+
+    private static readonly Thickness HorizontalPillMargin = new(0, 0, 6, 3);
+    private static readonly Thickness VerticalPillMargin = new(0, 0, 0, 4);
+    private const int MaxCandidateSlots = 9;
+
     private readonly InputSessionStateMachine _stateMachine;
     private readonly Func<AppSettings>? _settingsAccessor;
     private readonly DispatcherTimer _toastTimer;
+    private readonly CandidatePillSlot[] _candidateSlots = new CandidatePillSlot[MaxCandidateSlots];
     private bool _nonActivatingApplied;
     private bool _showingModeToast;
     private int _lastCaretX;
@@ -62,6 +69,7 @@ public partial class FloatingPreviewWindow : Window
         InitializeComponent();
         _stateMachine = stateMachine;
         _settingsAccessor = settingsAccessor;
+        InitCandidatePillPool();
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1100) };
         _toastTimer.Tick += (_, _) =>
         {
@@ -97,6 +105,56 @@ public partial class FloatingPreviewWindow : Window
         };
     }
 
+    private void InitCandidatePillPool()
+    {
+        CandidatesPanel.Children.Clear();
+        for (int i = 0; i < MaxCandidateSlots; i++)
+        {
+            int idx = i;
+            var indexText = new TextBlock
+            {
+                Text = $"{i + 1}.",
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 3, 0)
+            };
+            var wordText = new TextBlock
+            {
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var itemPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            itemPanel.Children.Add(indexText);
+            itemPanel.Children.Add(wordText);
+
+            var pill = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 3, 7, 3),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Visibility = Visibility.Collapsed,
+                Child = itemPanel
+            };
+            pill.MouseLeftButtonDown += (_, args) =>
+            {
+                args.Handled = true;
+                _stateMachine.RequestSelectCandidateFromUi(idx);
+            };
+
+            _candidateSlots[i] = new CandidatePillSlot(pill, indexText, wordText);
+            CandidatesPanel.Children.Add(pill);
+        }
+    }
+
+    private bool ApplyFloatingTheme()
+    {
+        var settings = _settingsAccessor?.Invoke();
+        bool isLight = Win32WindowHelper.ShouldUseLightTheme(settings?.FloatingThemeMode);
+        RootBorder.Background = isLight ? LightRootBgBrush : DarkRootBgBrush;
+        PinyinText.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
+        ChineseDraftBorder.Background = isLight ? LightDraftBgBrush : DarkDraftBgBrush;
+        ChineseDraftText.Foreground = isLight ? LightInactiveCandTextBrush : ActiveCandTextBrush;
+        return isLight;
+    }
+
     public void ShowModeToast(bool isEnglishMode, int caretX, int caretY, int caretH)
     {
         ShowStatusToast(
@@ -112,6 +170,7 @@ public partial class FloatingPreviewWindow : Window
     {
         _showingModeToast = true;
         _toastTimer.Stop();
+        ApplyFloatingTheme();
 
         PinyinText.Text = title;
         PhaseText.Text = badge;
@@ -164,58 +223,44 @@ public partial class FloatingPreviewWindow : Window
         var settings = _settingsAccessor?.Invoke();
         bool verticalLayout = settings?.VerticalCandidateLayout ?? false;
         int candFontSize = Math.Clamp(settings?.CandidateFontSize ?? 14, 12, 20);
-        bool isLight = Win32WindowHelper.ShouldUseLightTheme(settings?.FloatingThemeMode);
-
-        RootBorder.Background = isLight ? LightRootBgBrush : DarkRootBgBrush;
-        PinyinText.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
-        ChineseDraftBorder.Background = isLight ? LightDraftBgBrush : DarkDraftBgBrush;
-        ChineseDraftText.Foreground = isLight ? LightInactiveCandTextBrush : ActiveCandTextBrush;
+        int idxFontSize = Math.Max(11, candFontSize - 2);
+        bool isLight = ApplyFloatingTheme();
 
         CandidatesPanel.Orientation = verticalLayout
             ? System.Windows.Controls.Orientation.Vertical
             : System.Windows.Controls.Orientation.Horizontal;
-        CandidatesPanel.Children.Clear();
-        if (snap.Candidates.Count > 0)
+
+        int visibleCount = Math.Min(snap.Candidates.Count, MaxCandidateSlots);
+        if (visibleCount > 0)
         {
             CandidatesRow.Visibility = Visibility.Visible;
-            for (int i = 0; i < snap.Candidates.Count; i++)
+            var pillMargin = verticalLayout ? VerticalPillMargin : HorizontalPillMargin;
+            var inactiveBg = isLight ? LightInactiveCandBgBrush : InactiveCandBgBrush;
+            var inactiveText = isLight ? LightInactiveCandTextBrush : InactiveCandTextBrush;
+            var inactiveIdx = isLight ? LightCandIndexBrush : CandIndexBrush;
+
+            for (int i = 0; i < MaxCandidateSlots; i++)
             {
-                int idx = i;
-                bool isSelected = i == snap.SelectedCandidateIndex;
+                var slot = _candidateSlots[i];
+                if (i < visibleCount)
+                {
+                    bool isSelected = i == snap.SelectedCandidateIndex;
+                    slot.IndexText.Foreground = isSelected ? ActiveCandTextBrush : inactiveIdx;
+                    slot.IndexText.FontSize = idxFontSize;
 
-                var itemPanel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-                itemPanel.Children.Add(new TextBlock
-                {
-                    Text = $"{i + 1}.",
-                    Foreground = isSelected ? ActiveCandTextBrush : (isLight ? LightCandIndexBrush : CandIndexBrush),
-                    FontSize = Math.Max(11, candFontSize - 2),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 3, 0)
-                });
-                itemPanel.Children.Add(new TextBlock
-                {
-                    Text = snap.Candidates[i].Text,
-                    Foreground = isSelected ? ActiveCandTextBrush : (isLight ? LightInactiveCandTextBrush : InactiveCandTextBrush),
-                    FontSize = candFontSize,
-                    FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
-                    VerticalAlignment = VerticalAlignment.Center
-                });
+                    slot.WordText.Text = snap.Candidates[i].Text;
+                    slot.WordText.Foreground = isSelected ? ActiveCandTextBrush : inactiveText;
+                    slot.WordText.FontSize = candFontSize;
+                    slot.WordText.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
 
-                var pill = new Border
+                    slot.Pill.Background = isSelected ? ActiveCandBgBrush : inactiveBg;
+                    slot.Pill.Margin = pillMargin;
+                    slot.Pill.Visibility = Visibility.Visible;
+                }
+                else
                 {
-                    Background = isSelected ? ActiveCandBgBrush : (isLight ? LightInactiveCandBgBrush : InactiveCandBgBrush),
-                    CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(7, 3, 7, 3),
-                    Margin = verticalLayout ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 6, 3),
-                    Cursor = System.Windows.Input.Cursors.Hand,
-                    Child = itemPanel
-                };
-                pill.MouseLeftButtonDown += (_, args) =>
-                {
-                    args.Handled = true;
-                    _stateMachine.RequestSelectCandidateFromUi(idx);
-                };
-                CandidatesPanel.Children.Add(pill);
+                    slot.Pill.Visibility = Visibility.Collapsed;
+                }
             }
         }
         else

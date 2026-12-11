@@ -45,7 +45,13 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
     public async Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
     {
         var settings = _settingsAccessor();
-        string cacheKey = $"{settings.Backend}|{request.Direction}|{settings.Tone}|{settings.ModelName}|{settings.GlossaryText}|{request.SourceText}";
+        string endpointTag = settings.Backend switch
+        {
+            TranslationBackendKind.OpenAiCompatible => $"{settings.ApiBaseUrl.Trim()}|{settings.ModelName.Trim()}",
+            TranslationBackendKind.AzureTranslator => $"{settings.AzureEndpoint.Trim()}|{settings.AzureRegion.Trim()}",
+            _ => string.Empty
+        };
+        string cacheKey = $"{settings.Backend}|{request.Direction}|{settings.Tone}|{endpointTag}|{settings.GlossaryText}|{request.SourceText}";
 
         if (!request.BypassCache && settings.Backend != TranslationBackendKind.Mock && TryGetCached(cacheKey, out string cachedText))
         {

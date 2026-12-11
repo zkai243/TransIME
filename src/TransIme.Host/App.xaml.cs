@@ -144,6 +144,7 @@ public partial class App : System.Windows.Application
             _selectionPopup,
             _hotkeyManager,
             _inputEngine,
+            _stateMachine,
             _settingsStore,
             _secretStore,
             _historyStore,

@@ -60,6 +60,7 @@ internal static class Program
             ("31. RawEnglishThenNumpadOrAsciiSymbol_NeverLeaksOutOfOrder_AndCommitsTogether", TestRawEnglishSymbolCommitAsync, false),
             ("32. CodeNamingCycling_WindowSwitchDismissesComposing_AndZeroCandidateSpaceCommit", TestV090FeaturesAsync, false),
             ("33. PerAppModePersistence_TrayModeMemory_AndDefaultEnglishApps", TestPerAppModePersistenceAndDefaultAppsAsync, false),
+            ("34. V093Optimizations_CacheEndpointIsolation_RetryAfter429_AndPerAppClearImport", TestV093OptimizationsAsync, false),
         };
 
         int passed = 0;
@@ -1439,6 +1440,87 @@ internal static class Program
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task TestV093OptimizationsAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeV093Test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // 1. SwitchableTranslationProvider cache must isolate different ApiBaseUrls even with same ModelName
+            var secretStore = new DpapiSecretStore(tempDir);
+            var settings = new AppSettings
+            {
+                Backend = TranslationBackendKind.OpenAiCompatible,
+                ApiBaseUrl = "http://127.0.0.1:11434/v1",
+                ModelName = "shared-model",
+                MaxRetries = 1,
+                TimeoutSeconds = 5,
+                FallbackToLocalNmtOnCloudError = false
+            };
+
+            int callCount = 0;
+            var handler = new StubHttpHandler((req, _) =>
+            {
+                callCount++;
+                string host = req.RequestUri?.Host ?? "";
+                if (host == "127.0.0.1" && callCount == 1)
+                {
+                    // Return HTTP 429 with Retry-After header once to verify Retry-After handling
+                    var rateLimit = new HttpResponseMessage((HttpStatusCode)429)
+                    {
+                        Content = new StringContent("{\"error\":\"rate limited\"}", Encoding.UTF8, "application/json")
+                    };
+                    rateLimit.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(200));
+                    return rateLimit;
+                }
+                string reply = req.RequestUri?.Port == 11434 ? "From endpoint A" : "From endpoint B";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"{{\"choices\":[{{\"message\":{{\"content\":\"{reply}\"}}}}]}}", Encoding.UTF8, "application/json")
+                };
+            });
+
+            using var http = new HttpClient(handler);
+            using var openAi = new OpenAiCompatibleTranslationProvider(() => settings, secretStore, http);
+            using var azure = new AzureTranslatorProvider(() => settings, secretStore, http);
+            using var nmt = new LocalNmtTranslationProvider(tempDir);
+            var switchable = new SwitchableTranslationProvider(() => settings, new MockTranslationProvider(), openAi, azure, nmt);
+
+            var r1 = await switchable.TranslateAsync(new TranslationRequest(1, "测试端点缓存隔离", 1), CancellationToken.None);
+            Require(r1.Success && r1.TranslatedText == "From endpoint A", $"Expected endpoint A after 429 retry, got '{r1.TranslatedText}' ({r1.ErrorMessage})");
+            Require(callCount == 2, $"Expected 2 calls (1st 429 + 2nd OK), got {callCount}");
+
+            // Same endpoint should hit cache (no extra HTTP call)
+            var r1Cached = await switchable.TranslateAsync(new TranslationRequest(2, "测试端点缓存隔离", 1), CancellationToken.None);
+            Require(r1Cached.Success && r1Cached.TranslatedText == "From endpoint A" && callCount == 2,
+                $"Expected cache hit on endpoint A, calls={callCount}");
+
+            // Switching ApiBaseUrl with identical ModelName must bypass endpoint A cache!
+            settings.ApiBaseUrl = "http://127.0.0.1:22434/v1";
+            var r2 = await switchable.TranslateAsync(new TranslationRequest(3, "测试端点缓存隔离", 1), CancellationToken.None);
+            Require(r2.Success && r2.TranslatedText == "From endpoint B" && callCount == 3,
+                $"Expected fresh call to endpoint B, got '{r2.TranslatedText}' calls={callCount}");
+
+            // 2. Per-app mode Export / Clear / Import roundtrip
+            var appStore = new PerAppModeStore(tempDir);
+            string? Resolver(ulong hwnd) => hwnd switch { 10 => "code", 20 => "wechat", _ => null };
+            using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), new MockTranslationProvider(), () => settings, null, Resolver, appStore);
+            sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 1, Hwnd = 10, Reason = "focus" });
+            sm.SetInputModeFromUi(englishDirect: true, persistentDraft: false, enToZh: false);
+            var exported = sm.ExportPerAppModes();
+            Require(exported.Count == 1 && exported["code"], "Expected exported per-app mode for 'code'");
+
+            int cleared = sm.ClearPerAppModes();
+            Require(cleared == 1 && sm.ExportPerAppModes().Count == 0, "Expected ClearPerAppModes to empty remembered modes");
+
+            int imported = sm.ImportPerAppModes(exported);
+            Require(imported == 1 && sm.ExportPerAppModes()["code"], "Expected ImportPerAppModes to restore 'code'");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private sealed class ZeroCandidateStubEngine : IChineseInputEngine
