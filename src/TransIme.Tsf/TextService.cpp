@@ -8,6 +8,8 @@ extern LONG g_dllRefCount;
 namespace {
 
 constexpr wchar_t kPollWindowClass[] = L"TransImeTsfPollWindowClass";
+constexpr TF_PRESERVEDKEY kPreservedKeyShift = { VK_SHIFT, TF_MOD_ON_KEYUP };
+constexpr TF_PRESERVEDKEY kPreservedKeyCtrlSpace = { VK_SPACE, TF_MOD_CONTROL };
 
 bool IsKeyPressed(int vk) {
     return (GetKeyState(vk) & 0x8000) != 0;
@@ -70,6 +72,7 @@ STDMETHODIMP TextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
         return E_FAIL;
     }
 
+    InitPreservedKeys();
     InitMessageWindow();
 
     ITfDocumentMgr* pDocMgrFocus = nullptr;
@@ -85,9 +88,14 @@ STDMETHODIMP TextService::Deactivate() {
     m_asciiMode = false;
     m_enToZhMode = false;
     m_lastKeyWasDigit = false;
+    m_shiftTapCandidate = false;
+    m_shiftUsedAsModifier = false;
+    m_shiftDownTick = 0;
+    m_lastToggleTick = 0;
     UpdatePollTimer(false);
     UninitMessageWindow();
     UnadviseTextEditSink();
+    UninitPreservedKeys();
     UninitKeyEventSink();
     UninitThreadMgrEventSink();
     m_pipeClient.Close();
@@ -140,6 +148,56 @@ void TextService::UninitKeyEventSink() {
         pKeystrokeMgr->UnadviseKeyEventSink(m_tfClientId);
         pKeystrokeMgr->Release();
     }
+}
+
+void TextService::InitPreservedKeys() {
+    if (!m_pThreadMgr) return;
+    ITfKeystrokeMgr* pKeystrokeMgr = nullptr;
+    if (FAILED(m_pThreadMgr->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&pKeystrokeMgr))) || !pKeystrokeMgr) {
+        return;
+    }
+
+    static constexpr wchar_t kShiftDesc[] = L"Toggle Chinese/English (Shift)";
+    HRESULT hrShift = pKeystrokeMgr->PreserveKey(
+        m_tfClientId,
+        GUID_TransImePreservedKey_Shift,
+        &kPreservedKeyShift,
+        kShiftDesc,
+        static_cast<ULONG>((sizeof(kShiftDesc) / sizeof(kShiftDesc[0])) - 1));
+    m_preservedShift = SUCCEEDED(hrShift);
+
+    static constexpr wchar_t kCtrlSpaceDesc[] = L"Toggle Chinese/English (Ctrl+Space)";
+    HRESULT hrCtrlSpace = pKeystrokeMgr->PreserveKey(
+        m_tfClientId,
+        GUID_TransImePreservedKey_CtrlSpace,
+        &kPreservedKeyCtrlSpace,
+        kCtrlSpaceDesc,
+        static_cast<ULONG>((sizeof(kCtrlSpaceDesc) / sizeof(kCtrlSpaceDesc[0])) - 1));
+    m_preservedCtrlSpace = SUCCEEDED(hrCtrlSpace);
+
+    pKeystrokeMgr->Release();
+}
+
+void TextService::UninitPreservedKeys() {
+    if (!m_pThreadMgr) {
+        m_preservedShift = false;
+        m_preservedCtrlSpace = false;
+        return;
+    }
+    if (!m_preservedShift && !m_preservedCtrlSpace) return;
+
+    ITfKeystrokeMgr* pKeystrokeMgr = nullptr;
+    if (SUCCEEDED(m_pThreadMgr->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&pKeystrokeMgr))) && pKeystrokeMgr) {
+        if (m_preservedShift) {
+            pKeystrokeMgr->UnpreserveKey(GUID_TransImePreservedKey_Shift, &kPreservedKeyShift);
+        }
+        if (m_preservedCtrlSpace) {
+            pKeystrokeMgr->UnpreserveKey(GUID_TransImePreservedKey_CtrlSpace, &kPreservedKeyCtrlSpace);
+        }
+        pKeystrokeMgr->Release();
+    }
+    m_preservedShift = false;
+    m_preservedCtrlSpace = false;
 }
 
 void TextService::AdviseTextEditSink(ITfDocumentMgr* pDocMgr) {
@@ -268,6 +326,9 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* pdimFocus, ITfDocumentMgr* 
     ++m_contextVersion;
     m_lastCaretQueryTick = 0;
     m_lastKeyWasDigit = false;
+    m_shiftTapCandidate = false;
+    m_shiftUsedAsModifier = false;
+    m_shiftDownTick = 0;
     uint64_t hwnd = reinterpret_cast<uint64_t>(GetFocus());
     HostResponse resp = m_pipeClient.SendContextChanged(m_contextVersion, hwnd, "focus_changed");
     SyncStateFromResponse(resp);
@@ -280,6 +341,9 @@ STDMETHODIMP TextService::OnPopContext(ITfContext* /*pic*/) { return S_OK; }
 STDMETHODIMP TextService::OnSetFocus(BOOL fForeground) {
     ++m_contextVersion;
     m_lastCaretQueryTick = 0;
+    m_shiftTapCandidate = false;
+    m_shiftUsedAsModifier = false;
+    m_shiftDownTick = 0;
     uint64_t hwnd = reinterpret_cast<uint64_t>(GetFocus());
     HostResponse resp = m_pipeClient.SendContextChanged(m_contextVersion, hwnd, fForeground ? "key_focus_gain" : "key_focus_lost");
     SyncStateFromResponse(resp);
@@ -432,6 +496,76 @@ void TextService::QueryCaretPosition(ITfContext* pic, int& outX, int& outY, int&
     }
 }
 
+bool TextService::TryToggleAsciiMode(ITfContext* pic, bool eatOnDebounce, BOOL* pfEaten) {
+    if (IsPasswordFocusWindow()) {
+        return false;
+    }
+
+    ULONGLONG now = GetTickCount64();
+    if (m_lastToggleTick != 0 && (now - m_lastToggleTick) < kToggleDebounceMs) {
+        if (eatOnDebounce && pfEaten) {
+            *pfEaten = TRUE;
+        }
+        return false;
+    }
+
+    ITfContext* pOwnedContext = nullptr;
+    if (!pic && m_pThreadMgr) {
+        ITfDocumentMgr* pDocMgr = nullptr;
+        if (SUCCEEDED(m_pThreadMgr->GetFocus(&pDocMgr)) && pDocMgr) {
+            pDocMgr->GetTop(&pOwnedContext);
+            pDocMgr->Release();
+            pic = pOwnedContext;
+        }
+    }
+
+    int cx = 0, cy = 0, ch = 0;
+    bool isPwdScope = false;
+    QueryCaretPositionCached(pic, cx, cy, ch, isPwdScope);
+    if (isPwdScope) {
+        if (pOwnedContext) pOwnedContext->Release();
+        return false;
+    }
+
+    uint64_t hwnd = GetCurrentFocusHwnd(pic);
+    HostResponse resp = m_pipeClient.SendToggleAsciiMode(m_contextVersion, hwnd, cx, cy, ch);
+    if (resp.connected) {
+        m_lastToggleTick = now;
+        TriggerCommitIfNeeded(pic, resp);
+        if (pfEaten) {
+            *pfEaten = TRUE;
+        }
+    }
+    SyncStateFromResponse(resp);
+
+    if (pOwnedContext) {
+        pOwnedContext->Release();
+    }
+    return resp.connected;
+}
+
+void TextService::HandleShiftKeyUp(ITfContext* pic) {
+    ULONGLONG now = GetTickCount64();
+    bool wasCandidate = m_shiftTapCandidate;
+    bool usedAsMod = m_shiftUsedAsModifier;
+    ULONGLONG downTick = m_shiftDownTick;
+    m_shiftTapCandidate = false;
+    m_shiftUsedAsModifier = false;
+    m_shiftDownTick = 0;
+
+    if (!wasCandidate || usedAsMod) {
+        return;
+    }
+    if (IsKeyPressed(VK_CONTROL) || IsKeyPressed(VK_MENU) || IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN)) {
+        return;
+    }
+    if (downTick != 0 && (now - downTick) > kShiftTapMaxDurationMs) {
+        return;
+    }
+
+    TryToggleAsciiMode(pic, /*eatOnDebounce=*/false, nullptr);
+}
+
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lParam, BOOL* pfEaten) {
     if (!pfEaten) return E_INVALIDARG;
     *pfEaten = FALSE;
@@ -445,13 +579,19 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM l
     if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) {
         bool isRepeat = (lParam & 0x40000000) != 0;
         if (!isRepeat && !ctrl && !alt && !win) {
-            m_shiftTapCandidate = true;
+            if (!m_shiftTapCandidate) {
+                m_shiftTapCandidate = true;
+                m_shiftUsedAsModifier = false;
+                m_shiftDownTick = GetTickCount64();
+            }
         } else if (ctrl || alt || win) {
             m_shiftTapCandidate = false;
+            m_shiftUsedAsModifier = true;
         }
         return S_OK;
     } else {
         m_shiftTapCandidate = false;
+        m_shiftUsedAsModifier = IsKeyPressed(VK_SHIFT);
     }
 
     // Never swallow Windows key / Alt combinations (system shortcuts like Win+Space, Alt+Tab)
@@ -531,23 +671,8 @@ STDMETHODIMP TextService::OnTestKeyUp(ITfContext* pic, WPARAM wParam, LPARAM /*l
     *pfEaten = FALSE;
 
     uint32_t vk = static_cast<uint32_t>(wParam);
-    if ((vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) && m_shiftTapCandidate) {
-        m_shiftTapCandidate = false;
-        if (IsPasswordFocusWindow()) {
-            return S_OK;
-        }
-        int cx = 0, cy = 0, ch = 0;
-        bool isPwdScope = false;
-        QueryCaretPositionCached(pic, cx, cy, ch, isPwdScope);
-        if (isPwdScope) {
-            return S_OK;
-        }
-        uint64_t hwnd = GetCurrentFocusHwnd(pic);
-        HostResponse resp = m_pipeClient.SendToggleAsciiMode(m_contextVersion, hwnd, cx, cy, ch);
-        if (resp.connected) {
-            TriggerCommitIfNeeded(pic, resp);
-        }
-        SyncStateFromResponse(resp);
+    if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) {
+        HandleShiftKeyUp(pic);
     }
     return S_OK;
 }
@@ -556,16 +681,42 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lPara
     if (!pfEaten) return E_INVALIDARG;
     *pfEaten = FALSE;
 
+    uint32_t vk = static_cast<uint32_t>(wParam);
     bool alt = IsKeyPressed(VK_MENU);
     bool win = IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN);
+    bool ctrl = IsKeyPressed(VK_CONTROL);
+    bool shift = IsKeyPressed(VK_SHIFT);
+
+    // Fallback Shift tap tracking for hosts that dispatch OnKeyDown directly without OnTestKeyDown
+    if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) {
+        bool isRepeat = (lParam & 0x40000000) != 0;
+        if (!isRepeat && !ctrl && !alt && !win) {
+            if (!m_shiftTapCandidate) {
+                m_shiftTapCandidate = true;
+                m_shiftUsedAsModifier = false;
+                m_shiftDownTick = GetTickCount64();
+            }
+        } else if (ctrl || alt || win) {
+            m_shiftTapCandidate = false;
+            m_shiftUsedAsModifier = true;
+        }
+        return S_OK;
+    } else {
+        m_shiftTapCandidate = false;
+        m_shiftUsedAsModifier = shift;
+    }
+
     if (alt || win || IsPasswordFocusWindow()) {
         return S_OK;
     }
 
-    uint32_t vk = static_cast<uint32_t>(wParam);
+    // Fallback Ctrl+Space handling (deduplicated with OnPreservedKey via m_lastToggleTick)
+    if (ctrl && !shift && !alt && (vk == VK_SPACE)) {
+        TryToggleAsciiMode(pic, /*eatOnDebounce=*/true, pfEaten);
+        return S_OK;
+    }
+
     uint32_t scan = static_cast<uint32_t>((lParam >> 16) & 0xFF);
-    bool ctrl = IsKeyPressed(VK_CONTROL);
-    bool shift = IsKeyPressed(VK_SHIFT);
     bool capsLock = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
 
     int cx = 0, cy = 0, ch = 0;
@@ -587,14 +738,48 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lPara
     return S_OK;
 }
 
-STDMETHODIMP TextService::OnKeyUp(ITfContext* /*pic*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL* pfEaten) {
+STDMETHODIMP TextService::OnKeyUp(ITfContext* pic, WPARAM wParam, LPARAM /*lParam*/, BOOL* pfEaten) {
     if (!pfEaten) return E_INVALIDARG;
     *pfEaten = FALSE;
+
+    uint32_t vk = static_cast<uint32_t>(wParam);
+    if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) {
+        HandleShiftKeyUp(pic);
+    }
     return S_OK;
 }
 
-STDMETHODIMP TextService::OnPreservedKey(ITfContext* /*pic*/, REFGUID /*rguid*/, BOOL* pfEaten) {
+STDMETHODIMP TextService::OnPreservedKey(ITfContext* pic, REFGUID rguid, BOOL* pfEaten) {
     if (!pfEaten) return E_INVALIDARG;
     *pfEaten = FALSE;
+
+    if (IsEqualGUID(rguid, GUID_TransImePreservedKey_Shift)) {
+        ULONGLONG now = GetTickCount64();
+        bool usedAsMod = m_shiftUsedAsModifier;
+        ULONGLONG downTick = m_shiftDownTick;
+        m_shiftTapCandidate = false;
+        m_shiftUsedAsModifier = false;
+        m_shiftDownTick = 0;
+
+        bool ctrl = IsKeyPressed(VK_CONTROL);
+        bool alt = IsKeyPressed(VK_MENU);
+        bool win = IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN);
+        bool withinTapWindow = (downTick == 0) || ((now - downTick) <= kShiftTapMaxDurationMs);
+
+        if (!usedAsMod && !ctrl && !alt && !win && withinTapWindow) {
+            TryToggleAsciiMode(pic, /*eatOnDebounce=*/false, pfEaten);
+        }
+        return S_OK;
+    }
+
+    if (IsEqualGUID(rguid, GUID_TransImePreservedKey_CtrlSpace)) {
+        bool alt = IsKeyPressed(VK_MENU);
+        bool win = IsKeyPressed(VK_LWIN) || IsKeyPressed(VK_RWIN);
+        if (!alt && !win) {
+            TryToggleAsciiMode(pic, /*eatOnDebounce=*/true, pfEaten);
+        }
+        return S_OK;
+    }
+
     return S_OK;
 }

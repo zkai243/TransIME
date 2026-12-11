@@ -37,7 +37,7 @@ if ($needsTsfBuild) {
     & $windres "$tsfSrc\TransImeTsf.rc" -O coff -o $resObj
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeTsf.rc" }
 
-    & $gpp -std=c++20 -O2 -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+    & $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
         -static -static-libgcc -static-libstdc++ `
         "$tsfSrc\DllMain.cpp" `
         "$tsfSrc\Register.cpp" `

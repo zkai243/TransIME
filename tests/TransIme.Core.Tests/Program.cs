@@ -995,26 +995,38 @@ internal static class Program
         // 2. Per-app input mode memory
         var mock = new MockTranslationProvider();
         var settings = new AppSettings { EnablePerAppModeMemory = true };
-        string? Resolver(ulong hwnd) => hwnd switch { 1001 => "windowsterminal", 2002 => "wechat", _ => null };
+        string? Resolver(ulong hwnd) => hwnd switch { 1001 => "windowsterminal", 2002 => "wechat", 3003 => "workbuddy", _ => null };
         using var sm = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings, null, Resolver);
+        int snapshotCount = 0;
+        sm.SnapshotChanged += _ => snapshotCount++;
 
         // Focus terminal -> switch to English direct mode
         sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 1, Hwnd = 1001, Reason = "focus" });
         sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 1, Hwnd = 1001 });
         Require(sm.IsEnglishDirectMode, "Expected English direct mode in terminal");
 
-        // Switch to WeChat -> toggle back to Chinese
-        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 2002, Reason = "focus" });
-        sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 2, Hwnd = 2002 });
+        // Switch from terminal (English) to unrecorded app (WorkBuddy) and then to WeChat without toggling in WorkBuddy:
+        // WorkBuddy must NOT be polluted into remembered English mode.
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 2, Hwnd = 3003, Reason = "focus" });
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 3, Hwnd = 2002, Reason = "focus" });
+        sm.HandleRequest(new TsfRequest { Type = "toggle_ascii_mode", ContextVersion = 3, Hwnd = 2002 });
         Require(!sm.IsEnglishDirectMode, "Expected Chinese mode in WeChat");
 
-        // Switch back to terminal -> should auto-restore English direct mode!
-        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 3, Hwnd = 1001, Reason = "focus" });
-        Require(sm.IsEnglishDirectMode, "Expected auto-restored English mode when returning to terminal");
+        // Returning to unrecorded WorkBuddy from WeChat (Chinese) must stay Chinese (not polluted to English!)
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 4, Hwnd = 3003, Reason = "focus" });
+        Require(!sm.IsEnglishDirectMode, "Unrecorded app should not be polluted into English mode");
 
-        // Switch back to WeChat -> should auto-restore Chinese mode!
-        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 4, Hwnd = 2002, Reason = "focus" });
+        // Switch back to terminal -> should auto-restore English direct mode AND notify snapshot for tray icon refresh!
+        int beforeRestoreSnapshots = snapshotCount;
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 5, Hwnd = 1001, Reason = "focus" });
+        Require(sm.IsEnglishDirectMode, "Expected auto-restored English mode when returning to terminal");
+        Require(snapshotCount > beforeRestoreSnapshots, "Expected SnapshotChanged notification when auto-restoring per-app mode");
+
+        // Switch back to WeChat -> should auto-restore Chinese mode AND notify snapshot!
+        beforeRestoreSnapshots = snapshotCount;
+        sm.HandleRequest(new TsfRequest { Type = "context_changed", ContextVersion = 6, Hwnd = 2002, Reason = "focus" });
         Require(!sm.IsEnglishDirectMode, "Expected auto-restored Chinese mode when returning to WeChat");
+        Require(snapshotCount > beforeRestoreSnapshots, "Expected SnapshotChanged notification when restoring Chinese mode");
 
         // 3. TranslationHistoryStore persistence & CSV export
         string tempDir = Path.Combine(Path.GetTempPath(), "TransImeHistoryTest_" + Guid.NewGuid().ToString("N"));

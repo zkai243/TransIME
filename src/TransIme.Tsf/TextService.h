@@ -51,6 +51,10 @@ private:
     void UninitThreadMgrEventSink();
     bool InitKeyEventSink();
     void UninitKeyEventSink();
+    void InitPreservedKeys();
+    void UninitPreservedKeys();
+    bool TryToggleAsciiMode(ITfContext* pic, bool eatOnDebounce, BOOL* pfEaten);
+    void HandleShiftKeyUp(ITfContext* pic);
     void AdviseTextEditSink(ITfDocumentMgr* pDocMgr);
     void UnadviseTextEditSink();
 
@@ -81,7 +85,12 @@ private:
     bool m_sessionActive = false;
     bool m_asciiMode = false;
     bool m_enToZhMode = false;
+    bool m_preservedShift = false;
+    bool m_preservedCtrlSpace = false;
     bool m_shiftTapCandidate = false;
+    bool m_shiftUsedAsModifier = false;
+    ULONGLONG m_shiftDownTick = 0;
+    ULONGLONG m_lastToggleTick = 0;
     bool m_lastKeyWasDigit = false;
 
     ULONGLONG m_lastCaretQueryTick = 0;
@@ -92,4 +101,6 @@ private:
 
     HWND m_pollHwnd = nullptr;
     static constexpr UINT_PTR kPollTimerId = 0x5449;
+    static constexpr ULONGLONG kShiftTapMaxDurationMs = 500;
+    static constexpr ULONGLONG kToggleDebounceMs = 120;
 };

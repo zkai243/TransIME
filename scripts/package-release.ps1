@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$version = "v0.9.0"
+$version = "v0.9.1"
 $releaseRoot = Join-Path $root "release"
 $pkgName = "TransIME-$version-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName
@@ -71,7 +71,7 @@ $tsfSrc = Join-Path $root "src\TransIme.Tsf"
 $resObj = Join-Path $env:TEMP "TransImeTsf.release.res.o"
 & $windres "$tsfSrc\TransImeTsf.rc" -O coff -o $resObj
 if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeTsf.rc for release" }
-& $gpp -std=c++20 -O2 -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+& $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
     -static -static-libgcc -static-libstdc++ `
     "$tsfSrc\DllMain.cpp" `
     "$tsfSrc\Register.cpp" `

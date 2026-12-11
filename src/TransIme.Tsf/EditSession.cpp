@@ -29,7 +29,6 @@ constexpr GUID kIidITfInputScope = {
 };
 
 constexpr int kIsPassword = 31;
-constexpr int kIsPrivate = 62;
 constexpr int kIsNumericPin = 64;
 constexpr int kIsAlphanumericPin = 65;
 
@@ -57,7 +56,7 @@ bool IsRangePasswordOrPinScope(ITfContext* pContext, TfEditCookie ec, ITfRange* 
             if (SUCCEEDED(pScope->GetInputScopes(&pScopes, &count)) && pScopes) {
                 for (UINT i = 0; i < count; ++i) {
                     int s = pScopes[i];
-                    if (s == kIsPassword || s == kIsPrivate || s == kIsNumericPin || s == kIsAlphanumericPin) {
+                    if (s == kIsPassword || s == kIsNumericPin || s == kIsAlphanumericPin) {
                         isSensitive = true;
                         break;
                     }

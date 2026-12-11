@@ -4,6 +4,18 @@
 
 ---
 
+## [v0.9.1] - 2026-12-10
+
+### 🐛 问题修复 (Fixed)
+- **修复 WorkBuddy（Electron/Chromium）中单击 `Shift` / `Ctrl + Space` 无法切换中英**：通过 TSF `ITfKeystrokeMgr::PreserveKey` 注册 `Shift`（抬起触发）与 `Ctrl + Space` 保留键，并结合 `OnPreservedKey`、`OnKeyDown`/`OnKeyUp` 兜底、组合键防误切（`Shift+A`/`Shift+Enter`）、500ms 单击时长阈值及 120ms 去重防抖，确保在 Electron/Chromium 应用中稳定切换中英模式。
+- **修复 Electron 隐私属性输入框被误判为密码框**：从 `IsRangePasswordOrPinScope` 移除 `IS_PRIVATE (62)` 判定，仅保留标准密码与 PIN 作用域（`IS_PASSWORD`、`IS_NUMERIC_PIN`、`IS_ALPHANUMERIC_PIN`），避免普通 Electron 聊天/编辑框被错误旁路。
+- **修复「按应用记忆中/英模式」继承污染与托盘未刷新**：仅在用户主动切换中/英模式时写入当前应用的记忆表，切出应用时不再自动覆写，避免从终端/资源管理器的英文态切入新应用后将新应用污染为英文直出；自动恢复应用模式时同步触发快照通知刷新托盘图标。
+
+### 🛡️ 稳定性加固 (Hardening)
+- **TSF 编译加固（`-fno-devirtualize`）**：为 `TransImeTsf.dll` 的 MinGW `g++ -O2` 编译命令增加 `-fno-devirtualize`，防止编译器对外部 COM 虚表调用激进去虚化引发 Chromium 地址栏崩溃。
+
+---
+
 ## [v0.9.0] - 2026-12-10
 
 ### ✨ 新增功能 (Added)

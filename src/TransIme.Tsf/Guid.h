@@ -13,6 +13,24 @@ static const GUID GUID_TransImeProfile = {
     0x7f4b2c91, 0x5e8a, 0x4d3b, { 0x9c, 0x12, 0x6a, 0x7e, 0x8f, 0x90, 0xb1, 0x02 }
 };
 
+// {7F4B2C91-5E8A-4D3B-9C12-6A7E8F90B103}
+static const GUID GUID_TransImePreservedKey_Shift = {
+    0x7f4b2c91, 0x5e8a, 0x4d3b, { 0x9c, 0x12, 0x6a, 0x7e, 0x8f, 0x90, 0xb1, 0x03 }
+};
+
+// {7F4B2C91-5E8A-4D3B-9C12-6A7E8F90B104}
+static const GUID GUID_TransImePreservedKey_CtrlSpace = {
+    0x7f4b2c91, 0x5e8a, 0x4d3b, { 0x9c, 0x12, 0x6a, 0x7e, 0x8f, 0x90, 0xb1, 0x04 }
+};
+
+// TSF preserved key modifier flags (define if missing in MinGW headers)
+#ifndef TF_MOD_CONTROL
+#define TF_MOD_CONTROL 0x0002
+#endif
+#ifndef TF_MOD_ON_KEYUP
+#define TF_MOD_ON_KEYUP 0x0200
+#endif
+
 // Windows 8+ / Windows 11 TSF capability category GUIDs (define if missing in MinGW headers)
 #ifndef GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT
 static const GUID TRANSIME_GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT = {

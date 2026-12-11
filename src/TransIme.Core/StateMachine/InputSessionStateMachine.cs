@@ -599,15 +599,12 @@ public sealed class InputSessionStateMachine : IDisposable
                 if (!string.IsNullOrEmpty(appName) &&
                     !string.Equals(appName, _lastAppProcessName, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!string.IsNullOrEmpty(_lastAppProcessName))
-                    {
-                        _perAppEnglishMode[_lastAppProcessName] = _isEnglishDirectMode;
-                    }
                     _lastAppProcessName = appName;
                     if (_perAppEnglishMode.TryGetValue(appName, out bool rememberedMode) &&
                         rememberedMode != _isEnglishDirectMode)
                     {
                         _isEnglishDirectMode = rememberedMode;
+                        changed = true;
                         LogLocked($"Auto-restored mode for '{appName}' -> {(_isEnglishDirectMode ? "English Direct" : "Chinese")}");
                     }
                 }
