@@ -61,6 +61,7 @@ internal static class Program
             ("32. CodeNamingCycling_WindowSwitchDismissesComposing_AndZeroCandidateSpaceCommit", TestV090FeaturesAsync, false),
             ("33. PerAppModePersistence_TrayModeMemory_AndDefaultEnglishApps", TestPerAppModePersistenceAndDefaultAppsAsync, false),
             ("34. V093Optimizations_CacheEndpointIsolation_RetryAfter429_AndPerAppClearImport", TestV093OptimizationsAsync, false),
+            ("35. V094Optimizations_EcdictStemsAndAtomicSwap_HistoryMultiEntryUnstar_AndAtomicSaves", TestV094OptimizationsAsync, false),
         };
 
         int passed = 0;
@@ -1533,6 +1534,61 @@ internal static class Program
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    private static Task TestV094OptimizationsAsync()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "TransImeV094Test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+
+            // 1. Expanded ECDICT stemmer (doubled -ed, possessives, -er/-est/-ier/-iest) + atomic reload swap
+            string csvPath = Path.Combine(tempDir, "mini-ecdict.csv");
+            File.WriteAllText(csvPath,
+                "word,phonetic,definition,translation,pos,collins,oxford,tag\n" +
+                "stop,stɔp,,v. 停止,,,,\n" +
+                "commit,kə'mit,,v. 提交,,,,\n" +
+                "user,'ju:zə,,n. 用户,,,,\n" +
+                "fast,fɑ:st,,adj. 快速的,,,,\n" +
+                "easy,'i:zi,,adj. 容易的,,,,\n" +
+                "big,big,,adj. 大的,,,,\n",
+                new UTF8Encoding(false));
+
+            var dict = new EcdictLocalDictionary();
+            Require(dict.LoadFromCsv(csvPath) == 6, "Expected 6 mini-ECDICT entries");
+            Require(dict.LookupWord("stopped")?.Word == "stop", "Expected 'stopped' -> 'stop'");
+            Require(dict.LookupWord("committed")?.Word == "commit", "Expected 'committed' -> 'commit'");
+            Require(dict.LookupWord("user's")?.Word == "user", "Expected \"user's\" -> 'user'");
+            Require(dict.LookupWord("faster")?.Word == "fast", "Expected 'faster' -> 'fast'");
+            Require(dict.LookupWord("easier")?.Word == "easy", "Expected 'easier' -> 'easy'");
+            Require(dict.LookupWord("biggest")?.Word == "big", "Expected 'biggest' -> 'big'");
+
+            // 2. Multi-entry ToggleStar unstarring (unstar must clear ALL entries for that word)
+            var history = new TranslationHistoryStore(tempDir);
+            history.Add("algorithm", "算法（旧）", "EN→ZH", "ECDICT", isWord: true);
+            Require(history.ToggleStar("algorithm", "算法（旧）", "EN→ZH", "ECDICT", isWord: true), "Expected first star -> true");
+            history.Add("algorithm", "算法（新）", "EN→ZH", "ECDICT", isWord: true);
+            Require(history.GetAll().Count == 2 && history.IsStarred("algorithm"), "Expected 2 entries both starred");
+            bool afterUnstar = history.ToggleStar("algorithm", "算法（新）", "EN→ZH", "ECDICT", isWord: true);
+            Require(!afterUnstar && !history.IsStarred("algorithm"), "Expected unstar to clear ALL matching entries");
+            Require(!File.Exists(Path.Combine(tempDir, "history.json.tmp")), "Atomic history save should leave no .tmp file");
+
+            // 3. Atomic SettingsStore save leaves no .tmp file and roundtrips cleanly
+            var settingsStore = new SettingsStore(tempDir);
+            var s = new AppSettings { DefaultEnglishApps = "windowsterminal,pwsh", CandidatePageSize = 7 };
+            settingsStore.Save(s);
+            Require(!File.Exists(Path.Combine(tempDir, "settings.json.tmp")), "Atomic settings save should leave no .tmp file");
+            var loadedSettings = settingsStore.Load();
+            Require(loadedSettings.DefaultEnglishApps == "windowsterminal,pwsh" && loadedSettings.CandidatePageSize == 7,
+                "Atomic SettingsStore roundtrip failed");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+
+        return Task.CompletedTask;
     }
 
     private sealed class ZeroCandidateStubEngine : IChineseInputEngine

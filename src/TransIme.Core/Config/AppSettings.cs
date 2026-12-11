@@ -92,6 +92,8 @@ public sealed class SettingsStore
     public void Save(AppSettings settings)
     {
         string json = JsonSerializer.Serialize(settings, JsonOpts);
-        File.WriteAllText(_settingsPath, json);
+        string tempPath = _settingsPath + ".tmp";
+        File.WriteAllText(tempPath, json);
+        File.Move(tempPath, _settingsPath, overwrite: true);
     }
 }

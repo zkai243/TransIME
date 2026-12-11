@@ -147,20 +147,34 @@ public static class Win32WindowHelper
         }
     }
 
+    private static long _lastThemeCheckTick;
+    private static bool _cachedSystemLightTheme;
+
     public static bool ShouldUseLightTheme(string? floatingThemeMode)
     {
         if (string.Equals(floatingThemeMode, "Light", StringComparison.OrdinalIgnoreCase)) return true;
         if (string.Equals(floatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase))
         {
+            long now = Environment.TickCount64;
+            if (_lastThemeCheckTick != 0 && (now - _lastThemeCheckTick) < 3000)
+            {
+                return _cachedSystemLightTheme;
+            }
+
+            bool isLight = false;
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
                 if (key?.GetValue("AppsUseLightTheme") is int val)
                 {
-                    return val == 1;
+                    isLight = val == 1;
                 }
             }
             catch { }
+
+            _cachedSystemLightTheme = isLight;
+            _lastThemeCheckTick = now;
+            return isLight;
         }
         return false;
     }

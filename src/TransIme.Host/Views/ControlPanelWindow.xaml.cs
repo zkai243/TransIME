@@ -33,7 +33,7 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v0.9.3";
+    private const string CurrentAppVersion = "v0.9.4";
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
 

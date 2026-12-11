@@ -229,29 +229,44 @@ public static class SelectionTextCapturer
         }
     }
 
+    private static bool IsKeyDown(ushort vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    private static void AddKeyUpIfPressed(List<INPUT> list, ushort vk)
+    {
+        if (IsKeyDown(vk))
+        {
+            list.Add(MakeKeyInput(vk, keyUp: true));
+        }
+    }
+
     private static void SendCleanCtrlC(uint triggeredVk)
     {
-        var list = new List<INPUT>(14)
-        {
-            MakeKeyInput(0xA4, keyUp: true),  // VK_LMENU up
-            MakeKeyInput(0xA5, keyUp: true),  // VK_RMENU up
-            MakeKeyInput(0x12, keyUp: true),  // VK_MENU up
-            MakeKeyInput(0xA0, keyUp: true),  // VK_LSHIFT up
-            MakeKeyInput(0xA1, keyUp: true),  // VK_RSHIFT up
-            MakeKeyInput(0x10, keyUp: true),  // VK_SHIFT up
-            MakeKeyInput(0x44, keyUp: true),  // VK_D up
-            MakeKeyInput(0x54, keyUp: true),  // VK_T up
-        };
+        var list = new List<INPUT>(12);
+        // Only release modifiers/trigger keys that are actually held down so we never inject
+        // spurious Shift/D/T key-ups into target apps or TSF PreservedKey handlers.
+        AddKeyUpIfPressed(list, 0xA4); // VK_LMENU
+        AddKeyUpIfPressed(list, 0xA5); // VK_RMENU
+        AddKeyUpIfPressed(list, 0xA0); // VK_LSHIFT
+        AddKeyUpIfPressed(list, 0xA1); // VK_RSHIFT
+        AddKeyUpIfPressed(list, 0x5B); // VK_LWIN
+        AddKeyUpIfPressed(list, 0x5C); // VK_RWIN
 
-        if (triggeredVk is > 0 and <= 0xFF and not (0x44 or 0x54 or 0x10 or 0x11 or 0x12))
+        if (triggeredVk is > 0 and <= 0xFF and not (0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5))
         {
-            list.Add(MakeKeyInput((ushort)triggeredVk, keyUp: true));
+            AddKeyUpIfPressed(list, (ushort)triggeredVk);
         }
 
-        list.Add(MakeKeyInput(0xA2, keyUp: false)); // VK_LCONTROL down
+        bool ctrlAlreadyDown = IsKeyDown(0xA2) || IsKeyDown(0xA3);
+        if (!ctrlAlreadyDown)
+        {
+            list.Add(MakeKeyInput(0xA2, keyUp: false)); // VK_LCONTROL down
+        }
         list.Add(MakeKeyInput(0x43, keyUp: false)); // VK_C down
         list.Add(MakeKeyInput(0x43, keyUp: true));  // VK_C up
-        list.Add(MakeKeyInput(0xA2, keyUp: true));  // VK_LCONTROL up
+        if (!ctrlAlreadyDown)
+        {
+            list.Add(MakeKeyInput(0xA2, keyUp: true));  // VK_LCONTROL up
+        }
 
         var inputs = list.ToArray();
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
@@ -263,21 +278,38 @@ public static class SelectionTextCapturer
 
         DataObject? priorSnapshot = null;
         bool hadAnyPriorContent = false;
+        bool clipboardWritten = false;
         uint seqAfterSet = 0;
 
         await Application.Current.Dispatcher.InvokeAsync(() =>
         {
             priorSnapshot = SnapshotClipboardSafe(out hadAnyPriorContent);
-            try
-            {
-                Clipboard.SetText(text);
-                seqAfterSet = GetClipboardSequenceNumber();
-            }
-            catch { }
         });
 
+        // Retry briefly in case Windows Clipboard History or another app momentarily holds the clipboard lock.
+        for (int attempt = 0; attempt < 3 && !clipboardWritten; attempt++)
+        {
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    seqAfterSet = GetClipboardSequenceNumber();
+                    clipboardWritten = true;
+                }
+                catch { }
+            });
+            if (!clipboardWritten && attempt < 2)
+            {
+                await Task.Delay(15);
+            }
+        }
+
+        // Never paste if Clipboard.SetText failed (prevents pasting unrelated prior clipboard data!)
+        if (!clipboardWritten) return;
+
         SendCleanCtrlV();
-        await Task.Delay(120);
+        await Task.Delay(180);
 
         uint seqNow = GetClipboardSequenceNumber();
         if (SelectionTranslationService.ShouldRestoreClipboard(seqAfterSet, seqNow))
@@ -302,19 +334,19 @@ public static class SelectionTextCapturer
 
     private static void SendCleanCtrlV()
     {
-        var inputs = new[]
-        {
-            MakeKeyInput(0xA4, keyUp: true),  // VK_LMENU up
-            MakeKeyInput(0xA5, keyUp: true),  // VK_RMENU up
-            MakeKeyInput(0x12, keyUp: true),  // VK_MENU up
-            MakeKeyInput(0xA0, keyUp: true),  // VK_LSHIFT up
-            MakeKeyInput(0xA1, keyUp: true),  // VK_RSHIFT up
-            MakeKeyInput(0x10, keyUp: true),  // VK_SHIFT up
-            MakeKeyInput(0xA2, keyUp: false), // VK_LCONTROL down
-            MakeKeyInput(0x56, keyUp: false), // VK_V down
-            MakeKeyInput(0x56, keyUp: true),  // VK_V up
-            MakeKeyInput(0xA2, keyUp: true),  // VK_LCONTROL up
-        };
+        var list = new List<INPUT>(10);
+        AddKeyUpIfPressed(list, 0xA4); // VK_LMENU
+        AddKeyUpIfPressed(list, 0xA5); // VK_RMENU
+        AddKeyUpIfPressed(list, 0xA0); // VK_LSHIFT
+        AddKeyUpIfPressed(list, 0xA1); // VK_RSHIFT
+        AddKeyUpIfPressed(list, 0x5B); // VK_LWIN
+        AddKeyUpIfPressed(list, 0x5C); // VK_RWIN
+        list.Add(MakeKeyInput(0xA2, keyUp: false)); // VK_LCONTROL down
+        list.Add(MakeKeyInput(0x56, keyUp: false)); // VK_V down
+        list.Add(MakeKeyInput(0x56, keyUp: true));  // VK_V up
+        list.Add(MakeKeyInput(0xA2, keyUp: true));  // VK_LCONTROL up
+
+        var inputs = list.ToArray();
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 

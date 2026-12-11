@@ -15,7 +15,7 @@ public sealed record DictionaryEntry(
 /// </summary>
 public sealed class EcdictLocalDictionary
 {
-    private readonly Dictionary<string, DictionaryEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private volatile Dictionary<string, DictionaryEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
 
     public int EntryCount => _entries.Count;
     public bool IsLoaded => _entries.Count > 0;
@@ -27,8 +27,9 @@ public sealed class EcdictLocalDictionary
             return 0;
         }
 
-        _entries.Clear();
-        _entries.EnsureCapacity(60_000);
+        // Build into a fresh dictionary and swap atomically so concurrent LookupWord calls
+        // during async startup never observe a resizing Dictionary.
+        var built = new Dictionary<string, DictionaryEntry>(60_000, StringComparer.OrdinalIgnoreCase);
 
         using var reader = new StreamReader(csvPath, Encoding.UTF8);
         var scratch = new StringBuilder(128);
@@ -49,10 +50,11 @@ public sealed class EcdictLocalDictionary
                 continue;
             }
 
-            _entries[word] = new DictionaryEntry(word, phonetic, translation, string.Empty, tag);
+            built[word] = new DictionaryEntry(word, phonetic, translation, string.Empty, tag);
         }
 
-        return _entries.Count;
+        _entries = built;
+        return built.Count;
     }
 
     public DictionaryEntry? LookupWord(string rawText)
@@ -65,12 +67,13 @@ public sealed class EcdictLocalDictionary
             return null;
         }
 
-        if (_entries.TryGetValue(word, out var exact)) return exact;
+        var entries = _entries;
+        if (entries.TryGetValue(word, out var exact)) return exact;
 
-        // Simple English inflection fallbacks (plural / past / gerund)
+        // English inflection fallbacks (possessive / plural / past / gerund / comparative / superlative)
         foreach (string stem in GenerateCandidateStems(word))
         {
-            if (_entries.TryGetValue(stem, out var found))
+            if (entries.TryGetValue(stem, out var found))
             {
                 return found;
             }
@@ -102,14 +105,20 @@ public sealed class EcdictLocalDictionary
     private static IEnumerable<string> GenerateCandidateStems(string word)
     {
         string lower = word.ToLowerInvariant();
+        if (lower.EndsWith("'s") && lower.Length > 3) yield return lower[..^2];
         if (lower.EndsWith("ies") && lower.Length > 4) yield return lower[..^3] + "y";
         if (lower.EndsWith("es") && lower.Length > 3) yield return lower[..^2];
         if (lower.EndsWith("s") && lower.Length > 2) yield return lower[..^1];
         if (lower.EndsWith("ied") && lower.Length > 4) yield return lower[..^3] + "y";
         if (lower.EndsWith("ed") && lower.Length > 3)
         {
-            yield return lower[..^2];
+            string stem = lower[..^2];
+            yield return stem;
             yield return lower[..^1]; // e.g., "used" -> "use"
+            if (stem.Length >= 2 && stem[^1] == stem[^2])
+            {
+                yield return stem[..^1]; // e.g., "stopped" -> "stop", "committed" -> "commit"
+            }
         }
         if (lower.EndsWith("ing") && lower.Length > 4)
         {
@@ -120,6 +129,22 @@ public sealed class EcdictLocalDictionary
             {
                 yield return stem[..^1]; // e.g., "running" -> "run"
             }
+        }
+        if (lower.EndsWith("ier") && lower.Length > 4) yield return lower[..^3] + "y";
+        if (lower.EndsWith("iest") && lower.Length > 5) yield return lower[..^4] + "y";
+        if (lower.EndsWith("er") && lower.Length > 4)
+        {
+            string stem = lower[..^2];
+            yield return stem;
+            yield return stem + "e";
+            if (stem.Length >= 2 && stem[^1] == stem[^2]) yield return stem[..^1]; // "bigger" -> "big"
+        }
+        if (lower.EndsWith("est") && lower.Length > 5)
+        {
+            string stem = lower[..^3];
+            yield return stem;
+            yield return stem + "e";
+            if (stem.Length >= 2 && stem[^1] == stem[^2]) yield return stem[..^1]; // "biggest" -> "big"
         }
     }
 

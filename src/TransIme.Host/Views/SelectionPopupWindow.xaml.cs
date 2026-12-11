@@ -284,26 +284,54 @@ public partial class SelectionPopupWindow : Window
         StarButton.ToolTip = nowStarred ? "已收藏到生词本（点击取消）" : "收藏到生词本";
     }
 
+    private static readonly SolidColorBrush LightRootBgBrush = CreateFrozenBrushA(0xF6, 0xFA, 0xFC, 0xFF);
+    private static readonly SolidColorBrush LightResultBgBrush = CreateFrozenBrush(0xF1, 0xF5, 0xF9);
+    private static readonly SolidColorBrush LightResultBorderBrush = CreateFrozenBrush(0xCB, 0xD5, 0xE1);
+    private static readonly SolidColorBrush LightSourceTextBrush = CreateFrozenBrush(0x0F, 0x17, 0x2A);
+    private static readonly SolidColorBrush LightResultTextBrush = CreateFrozenBrush(0x1E, 0x29, 0x3B);
+    private static readonly SolidColorBrush LightPhoneticTextBrush = CreateFrozenBrush(0x02, 0x84, 0xC7);
+
+    private static readonly SolidColorBrush DarkRootBgBrush = CreateFrozenBrushA(0xF5, 0x0B, 0x11, 0x20);
+    private static readonly SolidColorBrush DarkResultBgBrush = CreateFrozenBrush(0x11, 0x1A, 0x2E);
+    private static readonly SolidColorBrush DarkResultBorderBrush = CreateFrozenBrush(0x1E, 0x2E, 0x4A);
+    private static readonly SolidColorBrush DarkSourceTextBrush = CreateFrozenBrush(0xE0, 0xF2, 0xFE);
+    private static readonly SolidColorBrush DarkResultTextBrush = CreateFrozenBrush(0xF8, 0xFA, 0xFC);
+    private static readonly SolidColorBrush DarkPhoneticTextBrush = CreateFrozenBrush(0x7D, 0xD3, 0xFC);
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static SolidColorBrush CreateFrozenBrushA(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
     private void ApplyCurrentTheme()
     {
         bool isLight = Win32WindowHelper.ShouldUseLightTheme(_settingsAccessor?.Invoke().FloatingThemeMode);
         if (isLight)
         {
-            RootBorder.Background = new SolidColorBrush(Color.FromArgb(0xF6, 0xFA, 0xFC, 0xFF));
-            ResultBorder.Background = new SolidColorBrush(Color.FromRgb(0xF1, 0xF5, 0xF9));
-            ResultBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1));
-            SourceText.Foreground = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
-            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
-            PhoneticText.Foreground = new SolidColorBrush(Color.FromRgb(0x02, 0x84, 0xC7));
+            RootBorder.Background = LightRootBgBrush;
+            ResultBorder.Background = LightResultBgBrush;
+            ResultBorder.BorderBrush = LightResultBorderBrush;
+            SourceText.Foreground = LightSourceTextBrush;
+            ResultText.Foreground = LightResultTextBrush;
+            PhoneticText.Foreground = LightPhoneticTextBrush;
         }
         else
         {
-            RootBorder.Background = new SolidColorBrush(Color.FromArgb(0xF5, 0x0B, 0x11, 0x20));
-            ResultBorder.Background = new SolidColorBrush(Color.FromRgb(0x11, 0x1A, 0x2E));
-            ResultBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1E, 0x2E, 0x4A));
-            SourceText.Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xF2, 0xFE));
-            ResultText.Foreground = new SolidColorBrush(Color.FromRgb(0xF8, 0xFA, 0xFC));
-            PhoneticText.Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0xD3, 0xFC));
+            RootBorder.Background = DarkRootBgBrush;
+            ResultBorder.Background = DarkResultBgBrush;
+            ResultBorder.BorderBrush = DarkResultBorderBrush;
+            SourceText.Foreground = DarkSourceTextBrush;
+            ResultText.Foreground = DarkResultTextBrush;
+            PhoneticText.Foreground = DarkPhoneticTextBrush;
         }
     }
 
@@ -357,7 +385,7 @@ public partial class SelectionPopupWindow : Window
             try
             {
                 Clipboard.SetText(_latestTranslation);
-                MetaText.Text = "已复制中文译文到剪贴板";
+                MetaText.Text = _latestDirection == "ZH→EN" ? "已复制英文译文到剪贴板" : "已复制中文译文到剪贴板";
             }
             catch { }
         }

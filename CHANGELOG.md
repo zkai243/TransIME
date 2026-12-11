@@ -4,6 +4,19 @@
 
 ---
 
+## [v0.9.4] - 2026-12-10
+
+### 🐛 问题修复与数据安全 (Fixed & Safety)
+- **修复 ECDICT 后台加载与查词并发竞态，并增强英文词形还原**：`EcdictLocalDictionary` 改为构建新表后原子引用替换，杜绝启动加载期间查词的并发异常；词干还原新增双写辅音过去式（`stopped` / `committed`）、所有格（`user's`）及比较级/最高级（`faster` / `easier` / `biggest`）。
+- **修复划词替换剪贴板占用时误贴旧内容 & 消除伪造修饰键抬起**：`SendCleanCtrlC` / `SendCleanCtrlV` 仅对实际按下的修饰键补发 `KEYUP`，避免向 TSF 注入多余的 `Shift` 抬起事件；`ReplaceSelectionWithTextAsync` 写入剪贴板增加重试，失败即中止粘贴，并将 Electron 粘贴等待窗口提升至 180ms。
+- **修复多条同名历史记录取消收藏失效 & 全量配置原子落盘**：`TranslationHistoryStore.ToggleStar` 同步更新全部同词条星标状态；`settings.json` 与 `history.json` 全部升级为临时文件 + `File.Move` 原子写入，防止崩溃或断电导致配置损坏。
+- **修复中译英划词复制提示文案**：复制英文译文时准确提示「已复制英文译文到剪贴板」。
+
+### ⚡ 性能优化 (Performance)
+- **系统主题注册表 3 秒缓存 & 划词浮窗冻结画刷**：`Win32WindowHelper.ShouldUseLightTheme("Auto")` 增加 3 秒缓存消除每次按键读取注册表；`SelectionPopupWindow` 改为静态冻结画刷，消除每次弹窗的画刷对象分配。
+
+---
+
 ## [v0.9.3] - 2026-12-10
 
 ### 🐛 问题修复 (Fixed)

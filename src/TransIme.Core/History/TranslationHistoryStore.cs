@@ -93,11 +93,27 @@ public sealed class TranslationHistoryStore
         bool nowStarred;
         lock (_sync)
         {
-            int idx = _entries.FindIndex(e => string.Equals(e.Source, s, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0)
+            bool anyMatching = false;
+            bool wasStarred = false;
+            for (int i = 0; i < _entries.Count; i++)
             {
-                nowStarred = !_entries[idx].IsStarred;
-                _entries[idx] = _entries[idx] with { IsStarred = nowStarred };
+                if (string.Equals(_entries[i].Source, s, StringComparison.OrdinalIgnoreCase))
+                {
+                    anyMatching = true;
+                    if (_entries[i].IsStarred) wasStarred = true;
+                }
+            }
+
+            if (anyMatching)
+            {
+                nowStarred = !wasStarred;
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    if (string.Equals(_entries[i].Source, s, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _entries[i] = _entries[i] with { IsStarred = nowStarred };
+                    }
+                }
             }
             else
             {
@@ -205,7 +221,9 @@ public sealed class TranslationHistoryStore
         try
         {
             string json = JsonSerializer.Serialize(_entries, JsonOpts);
-            File.WriteAllText(_filePath, json, new UTF8Encoding(false));
+            string tempPath = _filePath + ".tmp";
+            File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+            File.Move(tempPath, _filePath, overwrite: true);
         }
         catch { }
     }
