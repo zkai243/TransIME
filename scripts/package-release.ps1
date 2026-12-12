@@ -1,7 +1,12 @@
-﻿$ErrorActionPreference = "Stop"
+﻿param(
+    [string]$Version = "v1.0.0"
+)
+
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$version = "v1.0.0"
+$version = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
+$verNum = $version.TrimStart("v")
 $releaseRoot = Join-Path $root "release"
 $pkgName = "TransIME-$version-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName
@@ -59,7 +64,11 @@ New-Item -ItemType Directory -Force -Path $binDir | Out-Null
     -lole32 -loleaut32 -luuid
 if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeUia.dll" }
 
-& $dotnet build (Join-Path $root "src\TransIme.Host\TransIme.Host.csproj") -c Release
+$buildArgs = @((Join-Path $root "src\TransIme.Host\TransIme.Host.csproj"), "-c", "Release")
+if ($verNum -match '^\d+\.\d+\.\d+$') {
+    $buildArgs += @("-p:Version=$verNum", "-p:AssemblyVersion=$verNum.0", "-p:FileVersion=$verNum.0")
+}
+& $dotnet build @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
 $hostOut = Join-Path $root "src\TransIme.Host\bin\Release\net8.0-windows"
