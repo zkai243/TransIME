@@ -35,6 +35,11 @@ public partial class ControlPanelWindow : Window
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
     private static readonly string CurrentAppVersion = ResolveCurrentAppVersion();
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
+    private string _latestTag = string.Empty;
+    private string? _latestInstallerUrl;
+    private string? _latestInstallerName;
+    private long _latestInstallerSize;
+    private bool _isDownloadingUpdate;
     private bool _initializing = true;
 
     private static string ResolveCurrentAppVersion()
@@ -505,7 +510,32 @@ public partial class ControlPanelWindow : Window
                 IsNewerVersion(latestTag, CurrentAppVersion))
             {
                 _latestReleaseUrl = htmlUrl;
-                UpdateBannerText.Text = $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧前往 GitHub 下载更新。";
+                _latestTag = latestTag;
+                _latestInstallerUrl = null;
+                _latestInstallerName = null;
+                _latestInstallerSize = 0;
+
+                if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assetsProp.EnumerateArray())
+                    {
+                        string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? "") : "";
+                        if (name.StartsWith("TransIME-Setup-", StringComparison.OrdinalIgnoreCase) &&
+                            name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                            asset.TryGetProperty("browser_download_url", out var dlUrlProp))
+                        {
+                            _latestInstallerUrl = dlUrlProp.GetString();
+                            _latestInstallerName = name;
+                            _latestInstallerSize = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long bytes) ? bytes : 0;
+                            break;
+                        }
+                    }
+                }
+
+                DownloadUpdateButton.Content = _latestInstallerUrl != null ? "立即更新" : "前往下载";
+                UpdateBannerText.Text = _latestInstallerUrl != null
+                    ? $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧「立即更新」软件内自动下载并安装。"
+                    : $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧前往 GitHub 下载更新。";
                 UpdateBannerBorder.Visibility = Visibility.Visible;
                 DownloadUpdateButton.Visibility = Visibility.Visible;
             }
@@ -544,13 +574,107 @@ public partial class ControlPanelWindow : Window
         return false;
     }
 
-    private void DownloadUpdate_Click(object sender, RoutedEventArgs e)
+    private async void DownloadUpdate_Click(object sender, RoutedEventArgs e)
     {
+        if (_isDownloadingUpdate) return;
+        if (string.IsNullOrWhiteSpace(_latestInstallerUrl))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true });
+            }
+            catch { }
+            return;
+        }
+
+        _isDownloadingUpdate = true;
+        DownloadUpdateButton.IsEnabled = false;
+        CheckUpdateButton.IsEnabled = false;
+        DownloadUpdateButton.Content = "下载中…";
+
         try
         {
-            Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true });
+            string updateDir = Path.Combine(Path.GetTempPath(), "TransIME-Update");
+            Directory.CreateDirectory(updateDir);
+            string fileName = !string.IsNullOrWhiteSpace(_latestInstallerName)
+                ? Path.GetFileName(_latestInstallerName)
+                : $"TransIME-Setup-{_latestTag}-win-x64.exe";
+            string targetExe = Path.Combine(updateDir, fileName);
+            string partPath = targetExe + ".part";
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"TransIME-Updater/{CurrentAppVersion.TrimStart('v', 'V')}");
+            using var resp = await http.GetAsync(_latestInstallerUrl, HttpCompletionOption.ResponseHeadersRead);
+            resp.EnsureSuccessStatusCode();
+
+            long totalBytes = resp.Content.Headers.ContentLength ?? _latestInstallerSize;
+            await using (var netStream = await resp.Content.ReadAsStreamAsync())
+            await using (var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+            {
+                byte[] buffer = new byte[65536];
+                long downloaded = 0;
+                var lastUiUpdate = DateTime.UtcNow;
+
+                int read;
+                while ((read = await netStream.ReadAsync(buffer)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read));
+                    downloaded += read;
+
+                    var now = DateTime.UtcNow;
+                    if ((now - lastUiUpdate).TotalMilliseconds >= 250)
+                    {
+                        lastUiUpdate = now;
+                        double dlMb = downloaded / (1024.0 * 1024.0);
+                        UpdateBannerText.Text = totalBytes > 0
+                            ? $"正在下载 {_latestTag} 更新包… {(int)(downloaded * 100 / totalBytes)}%（{dlMb:F1} / {totalBytes / (1024.0 * 1024.0):F1} MB）"
+                            : $"正在下载 {_latestTag} 更新包… {dlMb:F1} MB";
+                    }
+                }
+            }
+
+            var fi = new FileInfo(partPath);
+            if (!fi.Exists || fi.Length < 1024 * 1024)
+            {
+                throw new InvalidDataException("下载的安装包文件不完整。");
+            }
+            if (_latestInstallerSize > 0 && fi.Length != _latestInstallerSize)
+            {
+                throw new InvalidDataException($"安装包大小不匹配（预期 {_latestInstallerSize} 字节，实际 {fi.Length} 字节）。");
+            }
+
+            // Verify PE 'MZ' header before executing
+            using (var checkStream = File.OpenRead(partPath))
+            {
+                if (checkStream.ReadByte() != 'M' || checkStream.ReadByte() != 'Z')
+                {
+                    throw new InvalidDataException("下载内容不是有效的 Windows 安装程序。");
+                }
+            }
+
+            File.Move(partPath, targetExe, overwrite: true);
+            UpdateBannerText.Text = $"下载完成，正在启动 {_latestTag} 自动更新安装程序…";
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Downloaded update installer -> {targetExe}");
+
+            Process.Start(new ProcessStartInfo(targetExe)
+            {
+                Arguments = "/SILENT",
+                UseShellExecute = true
+            });
+            System.Windows.Application.Current.Shutdown();
         }
-        catch { }
+        catch (Exception ex)
+        {
+            UpdateBannerText.Text = $"下载更新失败：{ex.Message}（可点击右侧重试）";
+            DownloadUpdateButton.Content = "重试更新";
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] In-app update download failed: {ex.Message}");
+        }
+        finally
+        {
+            _isDownloadingUpdate = false;
+            DownloadUpdateButton.IsEnabled = true;
+            CheckUpdateButton.IsEnabled = true;
+        }
     }
 
     private void ApplyLlmPreset_Click(object sender, RoutedEventArgs e)
