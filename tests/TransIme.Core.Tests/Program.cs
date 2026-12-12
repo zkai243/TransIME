@@ -1713,6 +1713,23 @@ internal static class Program
         sm.HandleRequest(KeyDown(0x25)); // VK_LEFT
         Require(sm.GetSnapshot().Candidates[0].Text == "秒",
             "VK_LEFT in vertical layout must flip back to page 1");
+
+        // 4. 以词定字: '[' selects first char, ']' selects last char of highlighted multi-char word
+        sm.HandleRequest(KeyDown(0xBE)); // flip to page 2 -> "妙妙" / "苗" (let's use a 2-different-char word via Page2[0]="妙苗"?)
+        var esc = sm.HandleRequest(KeyDown(VK_ESCAPE));
+        Require(esc.EatKey, "Esc must clear composing");
+
+        // Use BuiltinPinyinEngine with "nihao" ("你好", "拟好") to test '[' -> '你' and ']' -> '好'
+        using var smWord = new InputSessionStateMachine(new BuiltinPinyinEngine(), mock, () => settings);
+        TypePinyin(smWord, "nihao");
+        var leftBracket = smWord.HandleRequest(KeyDown(0xDB)); // VK_OEM_4 '['
+        Require(leftBracket.ShouldCommit && leftBracket.CommitText == "你",
+            $"Expected '[' on '你好' to commit first char '你', got '{leftBracket.CommitText}'");
+
+        TypePinyin(smWord, "nihao");
+        var rightBracket = smWord.HandleRequest(KeyDown(0xDD)); // VK_OEM_6 ']'
+        Require(rightBracket.ShouldCommit && rightBracket.CommitText == "好",
+            $"Expected ']' on '你好' to commit last char '好', got '{rightBracket.CommitText}'");
         return Task.CompletedTask;
     }
 

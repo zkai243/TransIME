@@ -32,7 +32,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
-Name: "startup"; Description: "Launch TransIME silently at Windows startup"; GroupDescription: "Startup:"
+Name: "startup"; Description: "Launch TransIME silently at Windows startup"; GroupDescription: "Startup:"; Flags: checkedonce
 
 [Files]
 Source: "{#SourceDir}\TransImeTsf.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete

@@ -533,6 +533,7 @@ public partial class ControlPanelWindow : Window
                 }
 
                 DownloadUpdateButton.Content = _latestInstallerUrl != null ? "立即更新" : "前往下载";
+                OpenReleasePageButton.Visibility = Visibility.Collapsed;
                 UpdateBannerText.Text = _latestInstallerUrl != null
                     ? $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧「立即更新」软件内自动下载并安装。"
                     : $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧前往 GitHub 下载更新。";
@@ -590,6 +591,7 @@ public partial class ControlPanelWindow : Window
         _isDownloadingUpdate = true;
         DownloadUpdateButton.IsEnabled = false;
         CheckUpdateButton.IsEnabled = false;
+        OpenReleasePageButton.Visibility = Visibility.Collapsed;
         DownloadUpdateButton.Content = "下载中…";
 
         try
@@ -665,8 +667,9 @@ public partial class ControlPanelWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateBannerText.Text = $"下载更新失败：{ex.Message}（可点击右侧重试）";
+            UpdateBannerText.Text = $"下载更新失败：{ex.Message}（可重试或点击「网页下载」）";
             DownloadUpdateButton.Content = "重试更新";
+            OpenReleasePageButton.Visibility = Visibility.Visible;
             AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] In-app update download failed: {ex.Message}");
         }
         finally
@@ -675,6 +678,15 @@ public partial class ControlPanelWindow : Window
             DownloadUpdateButton.IsEnabled = true;
             CheckUpdateButton.IsEnabled = true;
         }
+    }
+
+    private void OpenReleasePage_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void ApplyLlmPreset_Click(object sender, RoutedEventArgs e)

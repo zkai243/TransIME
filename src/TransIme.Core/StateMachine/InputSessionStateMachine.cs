@@ -1460,6 +1460,32 @@ public sealed class InputSessionStateMachine : IDisposable
                     _selectedCandidateIndex = 0;
                     return new HostReply { EatKey = true, SessionActive = true };
                 }
+
+                // 以词定字: '[' commits 1st character of highlighted candidate, ']' commits last character
+                if ((req.VkCode == VK_OEM_4 || req.VkCode == VK_OEM_6) && activeCands.Count > 0)
+                {
+                    int candIdx = Math.Clamp(_selectedCandidateIndex, 0, activeCands.Count - 1);
+                    string word = activeCands[candIdx].Text;
+                    string? pickedChar = ExtractSingleCharFromWord(word, first: req.VkCode == VK_OEM_4);
+                    if (!string.IsNullOrEmpty(pickedChar))
+                    {
+                        _inputEngine.Clear();
+                        _selectedCandidateIndex = 0;
+                        InvalidateInFlightTranslationLocked();
+                        _englishPreview = string.Empty;
+                        _dictionaryHint = string.Empty;
+                        _chineseDraft += pickedChar;
+
+                        if (!IsDraftAccumulationActiveLocked())
+                        {
+                            return CommitTextAndResetLocked(FormatChineseCommitLocked(_chineseDraft), "Select-char-from-word commit");
+                        }
+
+                        _phase = SessionPhase.Composing;
+                        _statusMessage = "已取单字加入草稿 · Tab或Ctrl+Enter翻译";
+                        return new HostReply { EatKey = true, SessionActive = true };
+                    }
+                }
             }
 
             // If user typed raw English letters with 0 Chinese candidates (e.g. "github"), keep ASCII punctuation (e.g. "github.")
@@ -1519,6 +1545,14 @@ public sealed class InputSessionStateMachine : IDisposable
         }
 
         return new HostReply { EatKey = true, SessionActive = true };
+    }
+
+    private static string? ExtractSingleCharFromWord(string word, bool first)
+    {
+        if (string.IsNullOrEmpty(word)) return null;
+        var si = new System.Globalization.StringInfo(word);
+        if (si.LengthInTextElements == 0) return null;
+        return si.SubstringByTextElements(first ? 0 : si.LengthInTextElements - 1, 1);
     }
 
     private void FinalizePinyinBufferToDraftLocked()

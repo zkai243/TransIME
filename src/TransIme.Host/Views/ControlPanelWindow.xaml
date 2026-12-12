@@ -561,8 +561,12 @@
                     <Border x:Name="UpdateBannerBorder" Background="#0D2238" BorderBrush="#00E5FF" BorderThickness="1"
                             CornerRadius="10" Padding="14,10" Margin="0,0,0,14" Visibility="Collapsed">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" x:Name="DownloadUpdateButton" Content="立即更新" Style="{StaticResource AccentButton}"
-                                    Padding="12,5" Click="DownloadUpdate_Click"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="DownloadUpdateButton" Content="立即更新" Style="{StaticResource AccentButton}"
+                                        Padding="12,5" Click="DownloadUpdate_Click"/>
+                                <Button x:Name="OpenReleasePageButton" Content="网页下载" Style="{StaticResource SecondaryButton}"
+                                        Padding="10,5" Margin="8,0,0,0" Visibility="Collapsed" Click="OpenReleasePage_Click"/>
+                            </StackPanel>
                             <TextBlock x:Name="UpdateBannerText" Foreground="#7DD3FC" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
                         </DockPanel>
                     </Border>

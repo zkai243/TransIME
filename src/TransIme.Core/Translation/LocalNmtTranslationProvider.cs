@@ -22,6 +22,7 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
     private StreamReader? _stdout;
     private Task<string?>? _pendingReadTask;
     private IntPtr _jobHandle;
+    private string _lastStderrLine = string.Empty;
     private bool _disposed;
 
     public string ProviderName => "本地离线翻译 (内置 CTranslate2)";
@@ -107,12 +108,13 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
 
                 if (string.IsNullOrWhiteSpace(respLine))
                 {
+                    string diag = BuildWorkerExitDiagnostic();
                     RestartWorker();
                     return new TranslationResult(
                         request.RequestId,
                         Success: false,
                         TranslatedText: string.Empty,
-                        ErrorMessage: "本地离线翻译引擎无响应，已自动重启，请重试（草稿已保留）");
+                        ErrorMessage: diag);
                 }
 
                 using var doc = JsonDocument.Parse(respLine);
@@ -194,9 +196,16 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
             StandardErrorEncoding = new UTF8Encoding(false)
         };
 
+        _lastStderrLine = string.Empty;
         var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start local NMT worker process.");
         // Continuously drain stderr asynchronously so OS pipe buffer (4 KB) can never fill and deadlock Python
-        proc.ErrorDataReceived += static (_, _) => { };
+        proc.ErrorDataReceived += (_, args) =>
+        {
+            if (!string.IsNullOrWhiteSpace(args.Data))
+            {
+                _lastStderrLine = args.Data.Trim();
+            }
+        };
         proc.BeginErrorReadLine();
 
         TryAssignProcessToKillOnCloseJob(proc.Handle);
@@ -205,6 +214,35 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
         _stdin = proc.StandardInput;
         _stdout = proc.StandardOutput;
         _pendingReadTask = null;
+    }
+
+    private string BuildWorkerExitDiagnostic()
+    {
+        int? exitCode = null;
+        try
+        {
+            if (_workerProcess is { HasExited: true })
+            {
+                exitCode = _workerProcess.ExitCode;
+            }
+        }
+        catch { }
+
+        string stderr = _lastStderrLine;
+        bool isMissingDll =
+            exitCode == unchecked((int)0xC0000135) ||
+            stderr.Contains("DLL load failed", StringComparison.OrdinalIgnoreCase) ||
+            stderr.Contains("vcruntime", StringComparison.OrdinalIgnoreCase) ||
+            stderr.Contains("ImportError", StringComparison.OrdinalIgnoreCase);
+
+        if (isMissingDll)
+        {
+            return "本地离线翻译引擎缺少系统运行库（请安装微软 VC++ 2015–2022 x64 运行库，或先切换至云端 API）";
+        }
+
+        return exitCode.HasValue
+            ? $"本地离线翻译引擎意外退出（code={exitCode.Value}），已自动重启，请重试（草稿已保留）"
+            : "本地离线翻译引擎无响应，已自动重启，请重试（草稿已保留）";
     }
 
     private void TryAssignProcessToKillOnCloseJob(IntPtr processHandle)
