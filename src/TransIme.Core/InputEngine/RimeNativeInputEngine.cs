@@ -285,7 +285,7 @@ patch:
         lock (_rimeLock)
         {
             if (_disposed || _sessionId == 0 || string.IsNullOrEmpty(_pinyin)) return false;
-            bool handled = RimeProcessKey(_sessionId, '=', 0) != 0;
+            bool handled = RimeProcessKey(_sessionId, 0xff56, 0) != 0; // XK_Page_Down
             RefreshContextLocked();
             return handled;
         }
@@ -296,7 +296,7 @@ patch:
         lock (_rimeLock)
         {
             if (_disposed || _sessionId == 0 || string.IsNullOrEmpty(_pinyin)) return false;
-            bool handled = RimeProcessKey(_sessionId, '-', 0) != 0;
+            bool handled = RimeProcessKey(_sessionId, 0xff55, 0) != 0; // XK_Page_Up
             RefreshContextLocked();
             return handled;
         }

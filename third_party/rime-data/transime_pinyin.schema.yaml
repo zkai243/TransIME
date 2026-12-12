@@ -17,6 +17,7 @@ engine:
     - punctuator
     - selector
     - navigator
+    - key_binder
     - express_editor
   segmentors:
     - ascii_segmentor
