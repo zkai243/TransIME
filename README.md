@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🎉 正式版 `v1.0.0` 已发布！**
-> - **Electron / Chromium 全兼容**：通过 TSF PreservedKey 彻底修复 WorkBuddy / Chrome / Electron 中单击 `Shift` 与 `Ctrl+Space` 切换中英，移除 `IS_PRIVATE` 密码框误判，启用 `-fno-devirtualize` 编译加固。
-> - **按应用记忆持久化 & 默认英文名单**：跨重启自动持久化各应用中/英模式，控制台可视化管理「默认英文直出应用名单」并纳入一键备份/恢复。
-> - **极致性能与安全加固**：`TransImeTsf.dll` 栈上零流序列化体积缩减 70%、候选栏零重建控件池、ECDICT 原子热加载与词形还原增强、全量配置文件原子落盘与 DPAPI 内存清零。
+> **🎉 最新版 `v1.0.7` 已发布！**
+> - **软件内自动更新 & 国内镜像加速**：支持在控制面板直接流式下载安装包并静默覆盖升级（可选 `ghfast.top` 国内镜像加速，失败可一键回退网页下载）。
+> - **主流中文输入法细节对齐**：彻底修复 Rime 候选词翻页、`[`/`]` 以词定字、可选 `,`/`.` 翻页与竖排 `←`/`→` 翻页，并精简 `Shift` 极简胶囊提示。
+> - **更省心的日常管理**：托盘一键切换竖排候选/暂停划词快捷键、自造词库纳入一键备份/恢复、缺失 VC++ 运行库友好诊断。
 > - 👉 查看完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@
 
 | 安装方式 | 文件名 | 说明 |
 | :--- | :--- | :--- |
-| **一键安装程序（推荐）** | `TransIME-Setup-v1.0.0-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、保留用户配置无缝覆盖升级 |
-| **绿色便携版** | `TransIME-v1.0.0-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
+| **一键安装程序（推荐）** | `TransIME-Setup-v1.0.7-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、默认勾选开机自启并保留用户配置无缝覆盖升级 |
+| **绿色便携版** | `TransIME-v1.0.7-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
 
 安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
 
@@ -100,7 +100,7 @@
       <ul>
         <li><strong>高度定制无焦点浮窗</strong>：支持横/竖排切换、5/7/9 候选数、13–18 px 字号、<code>PerMonitorV2</code> 异构多屏精准跟随，绝不抢占目标窗口焦点。</li>
         <li><strong>双重密码框隐私旁路</strong>：自动识别 Win32 <code>ES_PASSWORD</code> 与现代应用 <code>IS_PASSWORD/IS_PRIVATE/PIN</code>，密码输入绝不经过后台进程。</li>
-        <li><strong>安全加密与 UWP 兼容</strong>：API Key 采用 Windows <strong>DPAPI</strong> 本机加密；支持 UWP/AppContainer 沙箱应用与 GitHub 自动更新检查。</li>
+        <li><strong>安全加密与一键更新</strong>：API Key 采用 Windows <strong>DPAPI</strong> 本机加密；支持 UWP 沙箱应用、软件内自动下载更新（可选国内镜像加速）与含自造词库的全量备份恢复。</li>
       </ul>
     </td>
   </tr>
@@ -114,7 +114,7 @@
 | :--- | :--- | :--- |
 | 切换系统输入法 | `Win + Space` | 切至 **TransIME** |
 | 中 / 英直出切换 | 单击 `Shift` 或 `Ctrl + Space` | 英文直出模式与 `Caps Lock` 进程内零延迟透传 |
-| 中文选词与上屏 | `Space` / `1–9` / `↑↓←→` / `-` `=` | 默认直接上屏中文；`Enter` 上屏原始拼音；`Shift + 字母` 直出大写英文 |
+| 中文选词、翻页与定字 | `Space` / `1–9` / `-` `=` / `[` `]` | 默认直接上屏中文；支持 `PageUp`/`PageDown`/`,``.`（可选）翻页、`[`/`]` 以词定字；`Enter` 上屏原始拼音；`Shift + 字母` 直出大写英文 |
 | 触发翻译 / 重译 | `Tab`（可自定义）或 `Ctrl + Enter` | 异步翻译当前输入并在浮窗预览；预览时再按可重译 |
 | 确认译文上屏 / 切变量命名 | `Space` / `Ctrl + K` | 空格原子上屏译文；中译英预览态按 `Ctrl + K` 循环切换 `camelCase`/`PascalCase`/`snake_case`/`kebab-case`/`CONSTANT_CASE` |
 | 取消预览 / 清空 | `Esc` | 首次取消预览并保留草稿（可编辑、重译或 `Shift + Enter` 原样上屏）；再次清空 |

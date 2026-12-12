@@ -4,6 +4,63 @@
 
 ---
 
+## [v1.0.7] - 2026-12-12
+
+### ✨ 新增功能与体验优化 (Added & Improved)
+- **软件内更新支持国内镜像加速**：更新横幅新增「使用国内镜像加速下载更新（`ghfast.top`）」开关并持久化保存，国内无代理环境下也可在软件内高速完成更新包下载。
+- **用户自造词库纳入一键备份/恢复**：`ExportBackup` / `ImportBackup` 自动打包并恢复 `%LocalAppData%\TransIME\rime-user\user_custom.dict.yaml`，换机或重装后可完整还原个人词库。
+- **托盘菜单一键暂停/恢复划词快捷键**：系统托盘右键菜单新增「启用划词翻译快捷键」勾选开关，游戏、远程桌面或专业软件场景下可一键临时让出 `Ctrl+Shift+D`。
+
+---
+
+## [v1.0.6] - 2026-12-12
+
+### ✨ 痛点修复与增强 (Added & Fixed)
+- **以词定字（`[` / `]`）**：有中文候选词时按 `[` 直接上屏当前高亮词的首字、按 `]` 上屏尾字（支持草稿模式），并补充单元测试。
+- **更新失败一键回退网页下载**：软件内下载更新包失败时自动展示「网页下载」兜底按钮，方便用户直接跳转浏览器下载。
+- **离线 NMT 缺失运行库友好提示**：`LocalNmtTranslationProvider` 捕获 worker 退出码与 `stderr`，遇到 `0xC0000135` / `DLL load failed` / `vcruntime` 异常时明确提示安装微软 VC++ 2015–2022 x64 运行库或先切换云端 API。
+- **安装包开机自启记忆**：Inno Setup `startup` 任务补充 `Flags: checkedonce`，默认勾选且在升级安装时保留用户原有选择。
+
+---
+
+## [v1.0.5] - 2026-12-12
+
+### ✨ 软件内自动更新 (Added)
+- **软件内流式下载与自动安装**：控制面板「检查更新」自动解析 GitHub Release 中的 `TransIME-Setup-*-win-x64.exe` 资产；点击「立即更新」可在软件内实时显示下载进度（百分比与 MB），校验文件大小及 PE `MZ` 文件头后自动以 `/SILENT` 启动安装程序并退出旧宿主进程。
+
+---
+
+## [v1.0.4] - 2026-12-12
+
+### ✨ 习惯对齐与便捷工具 (Added & Improved)
+- **可选逗号/句号（`,` / `.`）翻页**：新增 `EnableCommaPeriodPaging` 设置项与控制台开关，开启后在有中文候选词时按 `,` / `.` 即可上下翻页。
+- **竖排模式 `←` / `→` 翻页**：竖排候选模式下按 `←` / `→` 直接切换上/下一页，`↑` / `↓` 移动高亮候选词。
+- **托盘「竖排候选列表」开关 & 「打开数据/日志目录」按钮**：托盘右键新增横/竖排切换；「运行日志」页新增一键打开 `%LocalAppData%\TransIME` 目录按钮，并补充翻页单元测试。
+
+---
+
+## [v1.0.3] - 2026-12-12
+
+### 🐛 关键修复 (Fixed)
+- **修复所有候选词第二页为空的翻页 Bug**：在 `transime_pinyin.schema.yaml` 与 `transime_flypy.schema.yaml` 的 `processors` 中补全 `- key_binder`，并将 `RimeNativeInputEngine.PageNext()` / `PagePrev()` 改为直接发送 X11 翻页键码 `XK_Page_Down` (`0xff56`) / `XK_Page_Up` (`0xff55`)，彻底解决按 `=` / `+` / `PageDown` 翻页后候选栏变空的问题。
+
+---
+
+## [v1.0.2] - 2026-12-12
+
+### 🐛 稳定性与细节修复 (Fixed)
+- **精简 Shift 中/英模式切换提示**：将模式切换浮窗精简为紧凑单行胶囊（`英 [EN]` / `中 [中文]`），停留时间由 `1100ms` 缩短为 `700ms`，避免遮挡光标附近内容。
+- **全局异常兜底与 CI 资源校验**：`App.xaml.cs` 注册 `DispatcherUnhandledException` / `AppDomain.CurrentDomain.UnhandledException` 写入 `host.log`；`ControlPanelWindow` 动态读取程序集版本号；优化 UI 日志框满 500 行后的批量裁剪性能；GitHub CI 新增 XAML `StaticResource` 键名自动校验。
+
+---
+
+## [v1.0.1] - 2026-12-12
+
+### 🐛 启动崩溃修复 (Fixed)
+- **修复部分 Windows 10/11 环境启动即闪退（`XamlParseException`）**：修正 `ControlPanelWindow.xaml` 中缺失的 `PrimaryBtn` / `GhostBtn` 资源键名为 `PrimaryButton` / `SecondaryButton`。
+
+---
+
 ## [v1.0.0] - 2026-12-10
 
 > 🎉 **TransIME 1.0.0 正式里程碑版本**：经过全面全链路审计、安全加固与 36 项自动化验收测试，正式达到日常主力输入法与全局划词工具生产就绪标准。

@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.0.0` Stable Release is Out!**
-> - **Full Electron & Chromium Compatibility**: Native TSF PreservedKeys for reliable `Shift` tap & `Ctrl+Space` switching in WorkBuddy / Chrome / Electron, fixed `IS_PRIVATE` password-scope false positives, and `-fno-devirtualize` COM vtable hardening.
-> - **Persistent Per-App Mode Memory & Default English List**: Persists per-app Chinese/English states across restarts, with Control Panel management for default English apps and full JSON backup/restore.
-> - **Performance & Safety Hardening**: 70% smaller zero-stream `TransImeTsf.dll`, zero-rebuild candidate pill pool, atomic thread-safe ECDICT reload & expanded stemmer, atomic config/history saves, and DPAPI native memory zeroing.
+> **🎉 TransIME `v1.0.7` is Out!**
+> - **In-App Auto-Updater & Mirror Acceleration**: Download and silently install updates directly inside the Control Panel (with optional `ghfast.top` acceleration and browser fallback).
+> - **Refined Chinese IME Ergonomics**: Fixed Rime candidate paging, added `[` / `]` select-char-from-word, optional `,` / `.` paging, vertical `←` / `→` paging, and compact `Shift` mode indicator pill.
+> - **Seamless Backup & Tray Controls**: Includes custom Rime dictionary (`user_custom.dict.yaml`) in JSON backup/restore, tray quick-toggles for vertical layout & selection hotkey pause, and actionable NMT runtime diagnostics.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v1.0.0-win-x64.exe` | Registers the native Windows TSF IME automatically and preserves existing settings on upgrade |
-| **Portable ZIP** | `TransIME-v1.0.0-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Installer (Recommended)** | `TransIME-Setup-v1.0.7-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
+| **Portable ZIP** | `TransIME-v1.0.7-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 
@@ -114,7 +114,7 @@ After installation, press **`Win + Space`** and select **TransIME** to start typ
 | :--- | :--- | :--- |
 | Switch System IME | `Win + Space` | Switch to **TransIME** |
 | Chinese / English Direct Toggle | Tap `Shift` or `Ctrl + Space` | Zero-latency in-process passthrough in English direct mode & `Caps Lock` |
-| Direct Chinese Typing | `Space` / `1–9` / `↑↓←→` / `-` `=` | Commits Chinese directly by default; `Enter` commits raw Pinyin; `Shift + Letter` outputs uppercase English |
+| Direct Chinese Typing & Paging | `Space` / `1–9` / `-` `=` / `[` `]` | Commits Chinese directly; supports `PageUp`/`PageDown`/optional `,`/`.` paging, `[` / `]` first/last char pick, and `Enter` raw Pinyin commit |
 | Trigger Translation / Retranslate | `Tab` (customizable) or `Ctrl + Enter` | Translates current Pinyin or draft asynchronously; press again while previewing to retranslate |
 | Confirm Translation / Code Case | `Space` / `Ctrl + K` | `Space` commits atomically; `Ctrl + K` in `ZH → EN` preview cycles `camelCase`/`PascalCase`/`snake_case`/`kebab-case`/`CONSTANT_CASE` |
 | Cancel Preview / Clear Draft | `Esc` | First `Esc` cancels preview while keeping source draft (`Shift + Enter` commits raw text); second `Esc` clears draft |
