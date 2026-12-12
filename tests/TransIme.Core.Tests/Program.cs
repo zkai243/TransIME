@@ -63,6 +63,7 @@ internal static class Program
             ("34. V093Optimizations_CacheEndpointIsolation_RetryAfter429_AndPerAppClearImport", TestV093OptimizationsAsync, false),
             ("35. V094Optimizations_EcdictStemsAndAtomicSwap_HistoryMultiEntryUnstar_AndAtomicSaves", TestV094OptimizationsAsync, false),
             ("36. V100PreReleaseAudit_GlossaryDollarSign_AcronymNaming_InvalidJsonResilience_AndAzureRetryAfter", TestV100PreReleaseAuditAsync, false),
+            ("37. V104PagingEnhancements_CommaPeriodPaging_AndVerticalLeftRightPaging", TestV104PagingEnhancementsAsync, false),
         };
 
         int passed = 0;
@@ -1671,6 +1672,73 @@ internal static class Program
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    private static Task TestV104PagingEnhancementsAsync()
+    {
+        var mock = new MockTranslationProvider { Mode = MockTranslationMode.Normal, NormalDelayMs = 10 };
+        var settings = new AppSettings
+        {
+            DirectChineseCommitByDefault = true,
+            EnableCommaPeriodPaging = false,
+            VerticalCandidateLayout = false
+        };
+        var engine = new PagedStubEngine();
+        using var sm = new InputSessionStateMachine(engine, mock, () => settings);
+
+        // 1. When EnableCommaPeriodPaging=false, '.' commits candidate 1 + '。'
+        TypePinyin(sm, "miao");
+        var dotCommit = sm.HandleRequest(KeyDown(0xBE)); // VK_OEM_PERIOD
+        Require(dotCommit.ShouldCommit && dotCommit.CommitText == "秒。",
+            $"Expected '.' with comma/period paging OFF to commit '秒。', got '{dotCommit.CommitText}'");
+
+        // 2. When EnableCommaPeriodPaging=true, '.' flips to page 2 and ',' flips back to page 1
+        settings.EnableCommaPeriodPaging = true;
+        TypePinyin(sm, "miao");
+        Require(sm.GetSnapshot().Candidates[0] == "秒", "Page 1 first candidate must be '秒'");
+        var pageNextDot = sm.HandleRequest(KeyDown(0xBE)); // VK_OEM_PERIOD
+        Require(!pageNextDot.ShouldCommit && sm.GetSnapshot().Candidates[0] == "妙妙",
+            $"Expected '.' to flip to page 2 ('妙妙'), got '{string.Join(",", sm.GetSnapshot().Candidates)}'");
+        var pagePrevComma = sm.HandleRequest(KeyDown(0xBC)); // VK_OEM_COMMA
+        Require(!pagePrevComma.ShouldCommit && sm.GetSnapshot().Candidates[0] == "秒",
+            "Expected ',' to flip back to page 1 ('秒')");
+
+        // 3. In VerticalCandidateLayout=true, VK_RIGHT/VK_LEFT flip pages while VK_DOWN moves index
+        settings.VerticalCandidateLayout = true;
+        sm.HandleRequest(KeyDown(0x28)); // VK_DOWN
+        Require(sm.GetSnapshot().SelectedCandidateIndex == 1, "VK_DOWN in vertical layout must move index to 1");
+        sm.HandleRequest(KeyDown(0x27)); // VK_RIGHT
+        Require(sm.GetSnapshot().Candidates[0] == "妙妙" && sm.GetSnapshot().SelectedCandidateIndex == 0,
+            "VK_RIGHT in vertical layout must flip to page 2 and reset index to 0");
+        sm.HandleRequest(KeyDown(0x25)); // VK_LEFT
+        Require(sm.GetSnapshot().Candidates[0] == "秒",
+            "VK_LEFT in vertical layout must flip back to page 1");
+        return Task.CompletedTask;
+    }
+
+    private sealed class PagedStubEngine : IChineseInputEngine
+    {
+        private static readonly CandidateItem[] Page1 = [new("秒", 4), new("妙", 4)];
+        private static readonly CandidateItem[] Page2 = [new("妙妙", 4), new("苗", 4)];
+        private int _page;
+
+        public string EngineName => "PagedStub";
+        public string PinyinBuffer { get; private set; } = string.Empty;
+        public IReadOnlyList<CandidateItem> Candidates => string.IsNullOrEmpty(PinyinBuffer) ? [] : (_page == 0 ? Page1 : Page2);
+        public bool FeedAsciiLetter(char c) { PinyinBuffer += char.ToLowerInvariant(c); _page = 0; return true; }
+        public bool Backspace() { if (PinyinBuffer.Length == 0) return false; PinyinBuffer = PinyinBuffer[..^1]; return true; }
+        public bool PageNext() { if (_page >= 1) return false; _page++; return true; }
+        public bool PagePrev() { if (_page <= 0) return false; _page--; return true; }
+        public string? SelectCandidate(int index)
+        {
+            var list = Candidates;
+            if (index < 0 || index >= list.Count) return null;
+            string text = list[index].Text;
+            Clear();
+            return text;
+        }
+        public void Clear() { PinyinBuffer = string.Empty; _page = 0; }
+        public void Dispose() { }
     }
 
     private sealed class ZeroCandidateStubEngine : IChineseInputEngine

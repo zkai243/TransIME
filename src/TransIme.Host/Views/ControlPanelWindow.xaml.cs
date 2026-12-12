@@ -938,6 +938,39 @@ public partial class ControlPanelWindow : Window
         LogTextBox.Clear();
     }
 
+    private void OpenDataDir_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "TransIME");
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"Failed to open data directory: {ex.Message}");
+        }
+    }
+
+    public void SyncCandidateLayoutFromTray(bool vertical)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _initializing = true;
+            try
+            {
+                LayoutVerticalRadio.IsChecked = vertical;
+                LayoutHorizontalRadio.IsChecked = !vertical;
+            }
+            finally
+            {
+                _initializing = false;
+            }
+        });
+    }
+
     private void SaveDefaultEnglishApps_Click(object sender, RoutedEventArgs e)
     {
         _settings.DefaultEnglishApps = (DefaultEnglishAppsBox.Text ?? string.Empty).Trim();

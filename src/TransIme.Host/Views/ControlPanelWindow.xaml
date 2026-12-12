@@ -1315,8 +1315,12 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0">
-                    <Button DockPanel.Dock="Right" Content="清空日志" Style="{StaticResource SecondaryButton}" VerticalAlignment="Top"
-                            Click="ClearLogs_Click"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="打开数据 / 日志目录" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
+                                Click="OpenDataDir_Click"/>
+                        <Button Content="清空日志" Style="{StaticResource SecondaryButton}"
+                                Click="ClearLogs_Click"/>
+                    </StackPanel>
                     <StackPanel>
                         <TextBlock Text="运行日志" Style="{StaticResource PageTitle}"/>
                         <TextBlock Text="仅记录状态与请求编号，不记录你输入的原文与译文。" Style="{StaticResource PageSubtitle}"/>
