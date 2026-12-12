@@ -61,6 +61,9 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 
+> [!NOTE]
+> The open-source installer is currently unsigned. If Windows SmartScreen shows **"Windows protected your PC / Unknown publisher"**, click **"More info" → "Run anyway"** to proceed with installation.
+
 ---
 
 ## ✨ Key Features
