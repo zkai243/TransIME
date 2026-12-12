@@ -86,6 +86,22 @@ jobs:
             -lole32 -loleaut32 -luuid
           if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeUia.dll" }
 
+      - name: Validate XAML StaticResource keys
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $xamlFiles = Get-ChildItem "src\TransIme.Host" -Recurse -Filter "*.xaml"
+          foreach ($f in $xamlFiles) {
+            $text = Get-Content $f.FullName -Raw
+            $keys = [regex]::Matches($text, 'x:Key="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+            $refs = [regex]::Matches($text, '\{StaticResource\s+([^\}]+)\}') | ForEach-Object { $_.Groups[1].Value.Trim() }
+            $missing = $refs | Where-Object { $_ -notin $keys } | Sort-Object -Unique
+            if ($missing) {
+              throw "$($f.Name): Missing StaticResource keys: $($missing -join ', ')"
+            }
+          }
+          Write-Host "All XAML StaticResource keys resolved."
+
       - name: Build .NET 8 Host & run Core/Win32 tests
         shell: pwsh
         run: |

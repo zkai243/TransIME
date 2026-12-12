@@ -780,15 +780,17 @@ public partial class ControlPanelWindow : Window
             return;
         }
 
-        if (_logLines.Count >= MaxUiLogLines)
+        _logLines.Enqueue(line);
+        if (_logLines.Count > MaxUiLogLines + 50)
         {
-            _logLines.Dequeue();
-            _logLines.Enqueue(line);
+            while (_logLines.Count > MaxUiLogLines)
+            {
+                _logLines.Dequeue();
+            }
             LogTextBox.Text = string.Join(Environment.NewLine, _logLines) + Environment.NewLine;
         }
         else
         {
-            _logLines.Enqueue(line);
             LogTextBox.AppendText(line + Environment.NewLine);
         }
         LogTextBox.ScrollToEnd();
