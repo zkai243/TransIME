@@ -61,6 +61,10 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
         bool startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         string sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
         string mutexName = $@"Local\TransIME_SingleInstance_{sid}";
@@ -580,6 +584,34 @@ public partial class App : System.Windows.Application
         {
             Log($"Selection hotkey error: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs args)
+    {
+        Log($"[FATAL UI] {args.Exception}");
+        if (_controlPanel == null)
+        {
+            try
+            {
+                System.Windows.MessageBox.Show(
+                    $"TransIME 启动时发生异常：\n{args.Exception.Message}\n\n详细日志已保存至：\n{_logPath}",
+                    "TransIME 启动失败",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch { }
+        }
+    }
+
+    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs args)
+    {
+        Log($"[FATAL DOMAIN] terminating={args.IsTerminating} {args.ExceptionObject}");
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
+    {
+        Log($"[TASK ERROR] {args.Exception}");
+        args.SetObserved();
     }
 
     private void Log(string message)

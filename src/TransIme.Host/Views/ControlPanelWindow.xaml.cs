@@ -33,9 +33,15 @@ public partial class ControlPanelWindow : Window
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
-    private const string CurrentAppVersion = "v1.0.0";
+    private static readonly string CurrentAppVersion = ResolveCurrentAppVersion();
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private bool _initializing = true;
+
+    private static string ResolveCurrentAppVersion()
+    {
+        var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        return ver is not null ? $"v{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "v1.0.0";
+    }
 
     public ControlPanelWindow(
         MockTranslationProvider mockProvider,
