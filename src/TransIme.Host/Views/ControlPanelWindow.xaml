@@ -567,7 +567,12 @@
                                 <Button x:Name="OpenReleasePageButton" Content="网页下载" Style="{StaticResource SecondaryButton}"
                                         Padding="10,5" Margin="8,0,0,0" Visibility="Collapsed" Click="OpenReleasePage_Click"/>
                             </StackPanel>
-                            <TextBlock x:Name="UpdateBannerText" Foreground="#7DD3FC" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="UpdateBannerText" Foreground="#7DD3FC" FontSize="12.5" TextWrapping="Wrap"/>
+                                <CheckBox x:Name="UpdateMirrorCheckBox" Content="使用国内镜像加速下载更新（ghfast.top）"
+                                          Foreground="#94A3B8" FontSize="11.5" Margin="0,6,0,0"
+                                          Checked="UpdateMirrorCheckBox_Changed" Unchecked="UpdateMirrorCheckBox_Changed"/>
+                            </StackPanel>
                         </DockPanel>
                     </Border>
 

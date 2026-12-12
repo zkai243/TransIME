@@ -56,6 +56,7 @@ public sealed class AppSettings
     public bool EnableHistoryRecording { get; set; } = true;
     public bool AutoSpeakSelectionWord { get; set; } = false;
     public bool EnableClipboardFallback { get; set; } = true;
+    public bool EnableUpdateMirror { get; set; } = false;
 }
 
 public sealed class SettingsStore

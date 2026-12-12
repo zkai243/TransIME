@@ -274,6 +274,7 @@ public partial class App : System.Windows.Application
         var halfPunctItem = new Forms.ToolStripMenuItem("英文半角标点 (Ctrl+.)");
         var tradItem = new Forms.ToolStripMenuItem("繁体中文输出 (Ctrl+Shift+F)");
         var verticalLayoutItem = new Forms.ToolStripMenuItem("竖排候选列表");
+        var selectionHotkeyItem = new Forms.ToolStripMenuItem("启用划词翻译快捷键");
         var translateClipboardItem = new Forms.ToolStripMenuItem("翻译剪贴板文本");
 
         modeZhItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: false);
@@ -301,6 +302,28 @@ public partial class App : System.Windows.Application
             _controlPanel?.SyncCandidateLayoutFromTray(_settings.VerticalCandidateLayout);
             Log($"Toggled candidate layout from tray -> {(_settings.VerticalCandidateLayout ? "Vertical" : "Horizontal")}");
         };
+        selectionHotkeyItem.Click += (_, _) =>
+        {
+            _settings.EnableSelectionHotkey = !_settings.EnableSelectionHotkey;
+            _settingsStore.Save(_settings);
+            if (_hotkeyManager != null)
+            {
+                if (_settings.EnableSelectionHotkey)
+                {
+                    bool ok = _hotkeyManager.Register(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
+                    string status = ok
+                        ? _hotkeyManager.DisplayGesture
+                        : $"{_hotkeyManager.DisplayGesture}（注册失败 Win32={_hotkeyManager.LastWin32Error}）";
+                    _controlPanel?.UpdateHotkeyStatus(ok, status);
+                }
+                else
+                {
+                    _hotkeyManager.Unregister();
+                    _controlPanel?.UpdateHotkeyStatus(false, _hotkeyManager.DisplayGesture + "（已暂停）");
+                }
+            }
+            Log($"Toggled selection hotkey from tray -> {_settings.EnableSelectionHotkey}");
+        };
         translateClipboardItem.Click += (_, _) => TranslateClipboardFromTray();
 
         menu.Opening += (_, _) =>
@@ -317,6 +340,7 @@ public partial class App : System.Windows.Application
             halfPunctItem.Checked = _stateMachine.IsHalfWidthPunctuation;
             tradItem.Checked = _stateMachine.IsTraditionalChinese;
             verticalLayoutItem.Checked = _settings.VerticalCandidateLayout;
+            selectionHotkeyItem.Checked = _settings.EnableSelectionHotkey;
         };
 
         menu.Items.Add(modeZhItem);
@@ -327,6 +351,7 @@ public partial class App : System.Windows.Application
         menu.Items.Add(halfPunctItem);
         menu.Items.Add(tradItem);
         menu.Items.Add(verticalLayoutItem);
+        menu.Items.Add(selectionHotkeyItem);
         menu.Items.Add(translateClipboardItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("彻底退出 TransIME", null, (_, _) => ExitApplication());

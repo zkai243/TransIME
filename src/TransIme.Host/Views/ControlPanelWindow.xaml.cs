@@ -151,6 +151,7 @@ public partial class ControlPanelWindow : Window
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
+        UpdateMirrorCheckBox.IsChecked = _settings.EnableUpdateMirror;
         SelectCurrentHotkeyInCombos();
         UpdateKeyStatusText();
         RefreshHistoryList();
@@ -604,9 +605,13 @@ public partial class ControlPanelWindow : Window
             string targetExe = Path.Combine(updateDir, fileName);
             string partPath = targetExe + ".part";
 
+            string downloadUrl = UpdateMirrorCheckBox.IsChecked == true
+                ? $"https://ghfast.top/{_latestInstallerUrl}"
+                : _latestInstallerUrl;
+
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"TransIME-Updater/{CurrentAppVersion.TrimStart('v', 'V')}");
-            using var resp = await http.GetAsync(_latestInstallerUrl, HttpCompletionOption.ResponseHeadersRead);
+            using var resp = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead);
             resp.EnsureSuccessStatusCode();
 
             long totalBytes = resp.Content.Headers.ContentLength ?? _latestInstallerSize;
@@ -687,6 +692,13 @@ public partial class ControlPanelWindow : Window
             Process.Start(new ProcessStartInfo(_latestReleaseUrl) { UseShellExecute = true });
         }
         catch { }
+    }
+
+    private void UpdateMirrorCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        _settings.EnableUpdateMirror = UpdateMirrorCheckBox.IsChecked == true;
+        _settingsStore.Save(_settings);
     }
 
     private void ApplyLlmPreset_Click(object sender, RoutedEventArgs e)
@@ -1132,7 +1144,14 @@ public partial class ControlPanelWindow : Window
         DateTime ExportedUtc,
         AppSettings Settings,
         List<HistoryEntry> History,
-        Dictionary<string, bool>? PerAppModes = null);
+        Dictionary<string, bool>? PerAppModes = null,
+        string? UserCustomDictYaml = null);
+
+    private static string GetUserCustomDictPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "TransIME",
+        "rime-user",
+        "user_custom.dict.yaml");
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
@@ -1147,15 +1166,19 @@ public partial class ControlPanelWindow : Window
         try
         {
             var perAppModes = _stateMachine.ExportPerAppModes();
+            string customDictPath = GetUserCustomDictPath();
+            string? customDictYaml = File.Exists(customDictPath) ? File.ReadAllText(customDictPath) : null;
             var payload = new SettingsBackupPayload(
                 CurrentAppVersion,
                 DateTime.UtcNow,
                 _settings,
                 _historyStore.GetAll().ToList(),
-                perAppModes);
+                perAppModes,
+                customDictYaml);
             string json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(dlg.FileName, json, new System.Text.UTF8Encoding(false));
-            BackupStatusText.Text = $"已导出备份至：{Path.GetFileName(dlg.FileName)}（含 {payload.History.Count} 条历史/生词、{perAppModes.Count} 条应用记忆）";
+            string dictNote = string.IsNullOrWhiteSpace(customDictYaml) ? "" : "、已含自造词库";
+            BackupStatusText.Text = $"已导出备份至：{Path.GetFileName(dlg.FileName)}（含 {payload.History.Count} 条历史/生词、{perAppModes.Count} 条应用记忆{dictNote}）";
             BackupStatusText.Visibility = Visibility.Visible;
             AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Exported settings, {perAppModes.Count} app modes & vocabulary backup -> {dlg.FileName}");
         }
@@ -1197,6 +1220,14 @@ public partial class ControlPanelWindow : Window
                 ? _historyStore.MergeEntries(payload.History)
                 : 0;
             int importedAppModes = _stateMachine.ImportPerAppModes(payload.PerAppModes);
+            bool restoredCustomDict = false;
+            if (!string.IsNullOrWhiteSpace(payload.UserCustomDictYaml))
+            {
+                string customDictPath = GetUserCustomDictPath();
+                Directory.CreateDirectory(Path.GetDirectoryName(customDictPath)!);
+                File.WriteAllText(customDictPath, payload.UserCustomDictYaml, new System.Text.UTF8Encoding(false));
+                restoredCustomDict = true;
+            }
 
             _initializing = true;
             LoadSettingsToUi();
@@ -1215,7 +1246,8 @@ public partial class ControlPanelWindow : Window
                 EngineBadgeText.Text = _inputEngine.EngineName;
             }
 
-            BackupStatusText.Text = $"已成功恢复配置（版本 {payload.Version}），合并 {mergedCount} 条历史/生词、{importedAppModes} 条应用记忆！";
+            string dictRestoreNote = restoredCustomDict ? "、已恢复自造词库" : "";
+            BackupStatusText.Text = $"已成功恢复配置（版本 {payload.Version}），合并 {mergedCount} 条历史/生词、{importedAppModes} 条应用记忆{dictRestoreNote}！";
             BackupStatusText.Visibility = Visibility.Visible;
             AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Imported backup from {dlg.FileName} (merged {mergedCount} history, {importedAppModes} app modes).");
         }
