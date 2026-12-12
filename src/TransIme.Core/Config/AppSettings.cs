@@ -41,6 +41,7 @@ public sealed class AppSettings
     public bool EnableSelectionReplace { get; set; } = true;     // Scheme B: one-click replace in selection popup
     public bool ShowEcdictInSingleWordTranslate { get; set; } = true; // Single-word En->Zh: show ECDICT dictionary + concise commit
     public bool EnableFuzzyPinyin { get; set; } = false;         // Rime fuzzy pinyin (z/zh, c/ch, s/sh, l/n, in/ing, en/eng, an/ang)
+    public bool EnableCommaPeriodPaging { get; set; } = false;   // Use ',' and '.' keys to flip candidate pages (like Sogou/WeChat optional mode)
     public bool VerticalCandidateLayout { get; set; } = false;   // Horizontal vs. Vertical candidate bar
     public int CandidateFontSize { get; set; } = 14;             // Candidate bar font size (12..20)
     public int CandidatePageSize { get; set; } = 5;              // Candidates per page (5..9)

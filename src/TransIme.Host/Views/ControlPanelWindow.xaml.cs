@@ -130,6 +130,7 @@ public partial class ControlPanelWindow : Window
         AutoSpeakWordCheckBox.IsChecked = _settings.AutoSpeakSelectionWord;
         EnableHistoryCheckBox.IsChecked = _settings.EnableHistoryRecording;
         FuzzyPinyinCheckBox.IsChecked = _settings.EnableFuzzyPinyin;
+        CommaPeriodPagingCheckBox.IsChecked = _settings.EnableCommaPeriodPaging;
         LayoutVerticalRadio.IsChecked = _settings.VerticalCandidateLayout;
         LayoutHorizontalRadio.IsChecked = !_settings.VerticalCandidateLayout;
         PageSize7Radio.IsChecked = _settings.CandidatePageSize == 7;
@@ -426,6 +427,7 @@ public partial class ControlPanelWindow : Window
         _settings.EnablePanguSpacing = PanguSpacingCheckBox.IsChecked == true;
         _settings.AutoSpeakSelectionWord = AutoSpeakWordCheckBox.IsChecked == true;
         _settings.EnableHistoryRecording = EnableHistoryCheckBox.IsChecked == true;
+        _settings.EnableCommaPeriodPaging = CommaPeriodPagingCheckBox.IsChecked == true;
         _settings.VerticalCandidateLayout = LayoutVerticalRadio.IsChecked == true;
 
         if (FontSize13Radio.IsChecked == true) _settings.CandidateFontSize = 13;

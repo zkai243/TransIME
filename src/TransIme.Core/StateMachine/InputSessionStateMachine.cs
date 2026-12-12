@@ -1288,12 +1288,13 @@ public sealed class InputSessionStateMachine : IDisposable
             if (_phase == SessionPhase.Composing && !string.IsNullOrEmpty(_inputEngine.PinyinBuffer))
             {
                 int count = GetEffectiveCandidatesLocked().Count;
-                if (req.VkCode == VK_NEXT)
+                bool verticalLayout = _settingsAccessor?.Invoke().VerticalCandidateLayout ?? false;
+                if (req.VkCode == VK_NEXT || (verticalLayout && req.VkCode == VK_RIGHT))
                 {
                     _inputEngine.PageNext();
                     _selectedCandidateIndex = 0;
                 }
-                else if (req.VkCode == VK_PRIOR)
+                else if (req.VkCode == VK_PRIOR || (verticalLayout && req.VkCode == VK_LEFT))
                 {
                     _inputEngine.PagePrev();
                     _selectedCandidateIndex = 0;
@@ -1441,18 +1442,19 @@ public sealed class InputSessionStateMachine : IDisposable
                 return new HostReply { EatKey = true, SessionActive = true };
             }
 
-            // While typing Pinyin with real Chinese candidates, '=' and '-' (without Shift) flip candidate pages
+            // While typing Pinyin with real Chinese candidates, '=' and '-' (plus optional ',' and '.') flip candidate pages
             var activeCands = !string.IsNullOrEmpty(_inputEngine.PinyinBuffer) ? GetEffectiveCandidatesLocked() : [];
             bool hasChineseCandidates = activeCands.Any(c => c.Text.Any(ch => ch >= 0x4E00 && ch <= 0x9FFF));
+            bool allowCommaPeriodPaging = _settingsAccessor?.Invoke().EnableCommaPeriodPaging ?? false;
             if (hasChineseCandidates && !req.Shift)
             {
-                if (req.VkCode == VK_OEM_PLUS)
+                if (req.VkCode == VK_OEM_PLUS || (allowCommaPeriodPaging && req.VkCode == VK_OEM_PERIOD))
                 {
                     _inputEngine.PageNext();
                     _selectedCandidateIndex = 0;
                     return new HostReply { EatKey = true, SessionActive = true };
                 }
-                if (req.VkCode == VK_OEM_MINUS)
+                if (req.VkCode == VK_OEM_MINUS || (allowCommaPeriodPaging && req.VkCode == VK_OEM_COMMA))
                 {
                     _inputEngine.PagePrev();
                     _selectedCandidateIndex = 0;

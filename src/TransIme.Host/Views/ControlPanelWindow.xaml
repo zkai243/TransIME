@@ -906,6 +906,17 @@
 
                             <Border Height="1" Background="#1B2A47" Margin="0,14"/>
 
+                            <CheckBox x:Name="CommaPeriodPagingCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
+                                <StackPanel>
+                                    <TextBlock Text="启用逗号 / 句号（, / .）翻页" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="开启后在有中文候选词时按 , / . 翻页（默认仅 - / = 与 PageUp / PageDown 翻页，避免影响标点上屏）"
+                                               Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Border Height="1" Background="#1B2A47" Margin="0,14"/>
+
                             <DockPanel>
                                 <Border DockPanel.Dock="Right" Style="{StaticResource PillGroup}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
