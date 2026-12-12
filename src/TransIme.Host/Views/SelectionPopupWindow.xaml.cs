@@ -122,9 +122,7 @@ public partial class SelectionPopupWindow : Window
         {
             return;
         }
-        string text = _latestReplaceText;
-        DismissPopup();
-        await SelectionTextCapturer.ReplaceSelectionWithTextAsync(text);
+        await ReplaceSelectionAsync(_latestReplaceText);
     }
 
     private void ApplyNoActivate()
@@ -372,10 +370,18 @@ public partial class SelectionPopupWindow : Window
 
     private async void ReplaceButton_Click(object sender, RoutedEventArgs e)
     {
-        string text = _latestReplaceText;
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(_latestReplaceText)) return;
+        await ReplaceSelectionAsync(_latestReplaceText);
+    }
+
+    private async Task ReplaceSelectionAsync(string text)
+    {
         DismissPopup();
-        await SelectionTextCapturer.ReplaceSelectionWithTextAsync(text);
+        try
+        {
+            await SelectionTextCapturer.ReplaceSelectionWithTextAsync(text);
+        }
+        catch { }
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)

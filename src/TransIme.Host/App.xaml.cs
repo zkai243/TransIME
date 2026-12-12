@@ -232,13 +232,24 @@ public partial class App : System.Windows.Application
         // Load ECDICT local dictionary asynchronously
         _ = Task.Run(async () =>
         {
-            string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
-            int count = _ecdict.LoadFromCsv(csvPath);
-            _ = Dispatcher.BeginInvoke(() =>
+            try
             {
-                _controlPanel.UpdateDictionaryStatus(count);
-                Log($"Loaded ECDICT local dictionary ({count:N0} entries)");
-            });
+                string csvPath = Path.Combine(AppContext.BaseDirectory, "ecdict", "ecdict-core.csv");
+                int count = _ecdict.LoadFromCsv(csvPath);
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    _controlPanel.UpdateDictionaryStatus(count);
+                    Log($"Loaded ECDICT local dictionary ({count:N0} entries)");
+                });
+            }
+            catch (Exception ex)
+            {
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    _controlPanel.UpdateDictionaryStatus(0);
+                    Log($"Failed to load ECDICT local dictionary: {ex.Message}");
+                });
+            }
 
             // Silently pre-warm offline NMT worker so first Tab translation responds in ~60ms
             if (_settings.Backend == TranslationBackendKind.LocalNmt && _settings.EnableOfflineWarmup && _localNmtTranslator != null)

@@ -460,8 +460,15 @@ public partial class ControlPanelWindow : Window
             bool fuzzy = _settings.EnableFuzzyPinyin;
             int pageSize = _settings.CandidatePageSize;
             AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Applying Rime preferences (Fuzzy={fuzzy}, PageSize={pageSize})…");
-            await Task.Run(() => rime.ConfigurePreferences(fuzzy, pageSize));
-            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Rime preferences applied and redeployed.");
+            try
+            {
+                await Task.Run(() => rime.ConfigurePreferences(fuzzy, pageSize));
+                AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Rime preferences applied and redeployed.");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Failed to apply Rime preferences: {ex.Message}");
+            }
         }
     }
 
@@ -469,9 +476,15 @@ public partial class ControlPanelWindow : Window
     {
         CheckUpdateButton.IsEnabled = false;
         CheckUpdateButton.Content = "检查中…";
-        await CheckForUpdatesAsync(silent: false);
-        CheckUpdateButton.Content = "检查更新";
-        CheckUpdateButton.IsEnabled = true;
+        try
+        {
+            await CheckForUpdatesAsync(silent: false);
+        }
+        finally
+        {
+            CheckUpdateButton.Content = "检查更新";
+            CheckUpdateButton.IsEnabled = true;
+        }
     }
 
     private async Task CheckForUpdatesAsync(bool silent)
@@ -731,8 +744,16 @@ public partial class ControlPanelWindow : Window
         int anchorX = (int)(Left + 300);
         int anchorY = (int)(Top + 320);
         _selectionPopup.ShowLoading(text, CaptureMethod.None, anchorX, anchorY);
-        var result = await _selectionService.TranslateSelectionAsync(text, CancellationToken.None);
-        _selectionPopup.ShowResult(result, CaptureMethod.None, anchorX, anchorY);
+        try
+        {
+            var result = await _selectionService.TranslateSelectionAsync(text, CancellationToken.None);
+            _selectionPopup.ShowResult(result, CaptureMethod.None, anchorX, anchorY);
+        }
+        catch (Exception ex)
+        {
+            _selectionPopup.ShowCaptureError($"查询失败：{ex.Message}", anchorX, anchorY);
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Test selection lookup failed: {ex.Message}");
+        }
     }
 
     private void UpdateKeyStatusText()
