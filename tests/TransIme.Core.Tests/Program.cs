@@ -1695,12 +1695,12 @@ internal static class Program
         // 2. When EnableCommaPeriodPaging=true, '.' flips to page 2 and ',' flips back to page 1
         settings.EnableCommaPeriodPaging = true;
         TypePinyin(sm, "miao");
-        Require(sm.GetSnapshot().Candidates[0] == "秒", "Page 1 first candidate must be '秒'");
+        Require(sm.GetSnapshot().Candidates[0].Text == "秒", "Page 1 first candidate must be '秒'");
         var pageNextDot = sm.HandleRequest(KeyDown(0xBE)); // VK_OEM_PERIOD
-        Require(!pageNextDot.ShouldCommit && sm.GetSnapshot().Candidates[0] == "妙妙",
-            $"Expected '.' to flip to page 2 ('妙妙'), got '{string.Join(",", sm.GetSnapshot().Candidates)}'");
+        Require(!pageNextDot.ShouldCommit && sm.GetSnapshot().Candidates[0].Text == "妙妙",
+            $"Expected '.' to flip to page 2 ('妙妙'), got '{string.Join(",", sm.GetSnapshot().Candidates.Select(c => c.Text))}'");
         var pagePrevComma = sm.HandleRequest(KeyDown(0xBC)); // VK_OEM_COMMA
-        Require(!pagePrevComma.ShouldCommit && sm.GetSnapshot().Candidates[0] == "秒",
+        Require(!pagePrevComma.ShouldCommit && sm.GetSnapshot().Candidates[0].Text == "秒",
             "Expected ',' to flip back to page 1 ('秒')");
 
         // 3. In VerticalCandidateLayout=true, VK_RIGHT/VK_LEFT flip pages while VK_DOWN moves index
@@ -1708,10 +1708,10 @@ internal static class Program
         sm.HandleRequest(KeyDown(0x28)); // VK_DOWN
         Require(sm.GetSnapshot().SelectedCandidateIndex == 1, "VK_DOWN in vertical layout must move index to 1");
         sm.HandleRequest(KeyDown(0x27)); // VK_RIGHT
-        Require(sm.GetSnapshot().Candidates[0] == "妙妙" && sm.GetSnapshot().SelectedCandidateIndex == 0,
+        Require(sm.GetSnapshot().Candidates[0].Text == "妙妙" && sm.GetSnapshot().SelectedCandidateIndex == 0,
             "VK_RIGHT in vertical layout must flip to page 2 and reset index to 0");
         sm.HandleRequest(KeyDown(0x25)); // VK_LEFT
-        Require(sm.GetSnapshot().Candidates[0] == "秒",
+        Require(sm.GetSnapshot().Candidates[0].Text == "秒",
             "VK_LEFT in vertical layout must flip back to page 1");
         return Task.CompletedTask;
     }
