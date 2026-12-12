@@ -29,11 +29,12 @@
         </Border.Effect>
         <StackPanel>
             <!-- Header: Pinyin & Phase Badge -->
-            <DockPanel LastChildFill="False" Margin="0,0,0,5">
+            <DockPanel x:Name="HeaderDock" LastChildFill="False" Margin="0,0,0,5">
                 <TextBlock x:Name="PinyinText"
                            Foreground="#8CC2FF"
                            FontSize="14"
                            FontWeight="SemiBold"
+                           Margin="0,0,8,0"
                            VerticalAlignment="Center"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="CompactHintText"

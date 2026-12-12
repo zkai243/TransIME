@@ -158,11 +158,9 @@ public partial class FloatingPreviewWindow : Window
     public void ShowModeToast(bool isEnglishMode, int caretX, int caretY, int caretH)
     {
         ShowStatusToast(
-            isEnglishMode ? "英 · 英文直出模式" : "中 · 中文输入模式",
-            isEnglishMode ? "EN" : "中",
-            isEnglishMode
-                ? "当前可直接输入英文与符号（再按 Shift 或 Ctrl+Space 切回中文）"
-                : "默认输出中文上屏 · 按 Tab 译英后空格上屏（Ctrl+. 切标点 · Ctrl+Shift+E 切草稿模式）",
+            isEnglishMode ? "英" : "中",
+            isEnglishMode ? "EN" : "中文",
+            string.Empty,
             caretX, caretY, caretH);
     }
 
@@ -172,13 +170,26 @@ public partial class FloatingPreviewWindow : Window
         _toastTimer.Stop();
         ApplyFloatingTheme();
 
+        bool compact = string.IsNullOrWhiteSpace(detail);
+        MinWidth = compact ? 0 : 260;
+        RootBorder.Padding = compact ? new Thickness(9, 5, 9, 5) : new Thickness(12, 9, 12, 9);
+        HeaderDock.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 0, 5);
+        _toastTimer.Interval = TimeSpan.FromMilliseconds(compact ? 700 : 1100);
+
         PinyinText.Text = title;
         PhaseText.Text = badge;
         CompactHintText.Visibility = Visibility.Collapsed;
         CandidatesRow.Visibility = Visibility.Collapsed;
-        ChineseDraftBorder.Visibility = Visibility.Visible;
-        SourceDraftLabel.Text = "模式提示";
-        ChineseDraftText.Text = detail;
+        if (compact)
+        {
+            ChineseDraftBorder.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            ChineseDraftBorder.Visibility = Visibility.Visible;
+            SourceDraftLabel.Text = "模式提示";
+            ChineseDraftText.Text = detail;
+        }
         DictionaryHintBorder.Visibility = Visibility.Collapsed;
         EnglishPreviewBorder.Visibility = Visibility.Collapsed;
         FooterBar.Visibility = Visibility.Collapsed;
@@ -210,6 +221,9 @@ public partial class FloatingPreviewWindow : Window
 
         _showingModeToast = false;
         _toastTimer.Stop();
+        MinWidth = 260;
+        RootBorder.Padding = new Thickness(12, 9, 12, 9);
+        HeaderDock.Margin = new Thickness(0, 0, 0, 5);
 
         PinyinText.Text = string.IsNullOrEmpty(snap.PinyinBuffer)
             ? "TransIME"
