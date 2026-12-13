@@ -51,6 +51,7 @@ public partial class ControlPanelWindow : Window
     private long _latestInstallerSize;
     private bool _isDownloadingUpdate;
     private bool _isDownloadingModels;
+    private CancellationTokenSource? _modelDownloadCts;
     private bool _initializing = true;
 
     private static string ResolveCurrentAppVersion()
@@ -213,14 +214,18 @@ public partial class ControlPanelWindow : Window
     {
         if (_isDownloadingModels) return;
         _isDownloadingModels = true;
+        _modelDownloadCts?.Dispose();
+        _modelDownloadCts = new CancellationTokenSource();
         DownloadOfflineModelButton.IsEnabled = false;
         DownloadOfflineModelButton.Content = "下载中…";
+        CancelOfflineModelButton.Visibility = Visibility.Visible;
+        CancelOfflineModelButton.IsEnabled = true;
         OfflineModelStatusText.Text = "正在准备下载双向离线翻译模型…";
 
         var progress = new Progress<string>(msg => OfflineModelStatusText.Text = msg);
         try
         {
-            await _localNmtProvider.DownloadModelsAsync(progress, CancellationToken.None);
+            await _localNmtProvider.DownloadModelsAsync(progress, _modelDownloadCts.Token);
             _settings.Backend = TranslationBackendKind.LocalNmt;
             _settingsStore.Save(_settings);
 
@@ -236,6 +241,13 @@ public partial class ControlPanelWindow : Window
 
             _ = Task.Run(() => _localNmtProvider.WarmupAsync());
         }
+        catch (OperationCanceledException)
+        {
+            OfflineModelStatusText.Text = "已取消离线模型下载，临时文件已清理。需要时可随时重新下载。";
+            DownloadOfflineModelButton.Content = "一键下载离线模型";
+            DownloadOfflineModelButton.IsEnabled = true;
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] User cancelled on-demand NMT model download.");
+        }
         catch (Exception ex)
         {
             OfflineModelStatusText.Text = $"离线模型下载失败：{ex.Message}（可稍后重试或先使用云端 API）";
@@ -246,6 +258,60 @@ public partial class ControlPanelWindow : Window
         finally
         {
             _isDownloadingModels = false;
+            CancelOfflineModelButton.Visibility = Visibility.Collapsed;
+            _modelDownloadCts?.Dispose();
+            _modelDownloadCts = null;
+        }
+    }
+
+    private void CancelOfflineModel_Click(object sender, RoutedEventArgs e)
+    {
+        CancelOfflineModelButton.IsEnabled = false;
+        OfflineModelStatusText.Text = "正在取消下载并清理临时文件…";
+        _modelDownloadCts?.Cancel();
+    }
+
+    private void RepairImeRegistration_Click(object sender, RoutedEventArgs e)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string tsfDll = Path.Combine(baseDir, "TransImeTsf.dll");
+        if (!File.Exists(tsfDll))
+        {
+            string devDll = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "bin", "TransImeTsf.dll"));
+            if (File.Exists(devDll)) tsfDll = devDll;
+        }
+
+        if (!File.Exists(tsfDll))
+        {
+            ImeRepairStatusText.Text = "未在当前目录找到 TransImeTsf.dll，请确认安装包或便携版目录完整。";
+            return;
+        }
+
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo("regsvr32.exe", $"/s \"{tsfDll}\"")
+            {
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            proc?.WaitForExit(10000);
+            if (proc is { ExitCode: 0 })
+            {
+                ImeRepairStatusText.Text = "输入法组件已重新注册成功！按 Win + Space 即可切换到 TransIME。";
+                AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Repaired TSF IME registration: {tsfDll}");
+            }
+            else
+            {
+                ImeRepairStatusText.Text = $"注册返回非零退出码（{proc?.ExitCode}），请以管理员身份运行安装程序重试。";
+            }
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            ImeRepairStatusText.Text = "已取消管理员授权，未修改输入法注册状态。";
+        }
+        catch (Exception ex)
+        {
+            ImeRepairStatusText.Text = $"修复注册失败：{ex.Message}";
         }
     }
 

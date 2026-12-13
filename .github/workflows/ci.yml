@@ -86,21 +86,34 @@ jobs:
             -lole32 -loleaut32 -luuid
           if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeUia.dll" }
 
-      - name: Validate XAML StaticResource keys
+      - name: Validate XAML StaticResource & DynamicResource keys
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $xamlFiles = Get-ChildItem "src\TransIme.Host" -Recurse -Filter "*.xaml"
+          $lightKeys = [regex]::Matches((Get-Content "src\TransIme.Host\Themes\AppleLight.xaml" -Raw), 'x:Key="([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $darkKeys  = [regex]::Matches((Get-Content "src\TransIme.Host\Themes\AppleDark.xaml" -Raw), 'x:Key="([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $onlyInLight = $lightKeys | Where-Object { $_ -notin $darkKeys }
+          $onlyInDark  = $darkKeys  | Where-Object { $_ -notin $lightKeys }
+          if ($onlyInLight -or $onlyInDark) {
+            throw "Theme key mismatch! Only in Light: [$($onlyInLight -join ', ')]; Only in Dark: [$($onlyInDark -join ', ')]"
+          }
+
           foreach ($f in $xamlFiles) {
             $text = Get-Content $f.FullName -Raw
             $keys = [regex]::Matches($text, 'x:Key="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
-            $refs = [regex]::Matches($text, '\{StaticResource\s+([^\}]+)\}') | ForEach-Object { $_.Groups[1].Value.Trim() }
-            $missing = $refs | Where-Object { $_ -notin $keys } | Sort-Object -Unique
-            if ($missing) {
-              throw "$($f.Name): Missing StaticResource keys: $($missing -join ', ')"
+            $staticRefs = [regex]::Matches($text, '\{StaticResource\s+([^\}]+)\}') | ForEach-Object { $_.Groups[1].Value.Trim() }
+            $missingStatic = $staticRefs | Where-Object { $_ -notin $keys } | Sort-Object -Unique
+            if ($missingStatic) {
+              throw "$($f.Name): Missing StaticResource keys: $($missingStatic -join ', ')"
+            }
+            $dynRefs = [regex]::Matches($text, '\{DynamicResource\s+([^\}]+)\}') | ForEach-Object { $_.Groups[1].Value.Trim() }
+            $missingDyn = $dynRefs | Where-Object { $_ -notin $lightKeys -and $_ -notin $keys } | Sort-Object -Unique
+            if ($missingDyn) {
+              throw "$($f.Name): Missing DynamicResource keys: $($missingDyn -join ', ')"
             }
           }
-          Write-Host "All XAML StaticResource keys resolved."
+          Write-Host "All XAML StaticResource & DynamicResource keys validated (Light=$($lightKeys.Count), Dark=$($darkKeys.Count))."
 
       - name: Build .NET 8 Host & run Core/Win32 tests
         shell: pwsh

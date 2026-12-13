@@ -98,40 +98,48 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
             string partPath = Path.Combine(targetRoot, $"{subDir}.argosmodel.part");
             progress?.Report($"正在连接并下载{label} ({i + 1}/{ModelSpecs.Length})…");
 
-            using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            try
             {
-                resp.EnsureSuccessStatusCode();
-                long totalBytes = resp.Content.Headers.ContentLength ?? 0;
-
-                await using var netStream = await resp.Content.ReadAsStreamAsync(cancellationToken);
-                await using var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true);
-
-                byte[] buffer = new byte[65536];
-                long downloaded = 0;
-                long lastReportTick = 0;
-
-                int read;
-                while ((read = await netStream.ReadAsync(buffer, cancellationToken)) > 0)
+                using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
                 {
-                    await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    downloaded += read;
+                    resp.EnsureSuccessStatusCode();
+                    long totalBytes = resp.Content.Headers.ContentLength ?? 0;
 
-                    long now = Environment.TickCount64;
-                    if (now - lastReportTick >= 200)
+                    await using var netStream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+                    await using var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+
+                    byte[] buffer = new byte[65536];
+                    long downloaded = 0;
+                    long lastReportTick = 0;
+
+                    int read;
+                    while ((read = await netStream.ReadAsync(buffer, cancellationToken)) > 0)
                     {
-                        lastReportTick = now;
-                        double dlMb = downloaded / (1024.0 * 1024.0);
-                        progress?.Report(totalBytes > 0
-                            ? $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {(int)(downloaded * 100 / totalBytes)}%（{dlMb:F1} / {totalBytes / (1024.0 * 1024.0):F1} MB）"
-                            : $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {dlMb:F1} MB");
+                        await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                        downloaded += read;
+
+                        long now = Environment.TickCount64;
+                        if (now - lastReportTick >= 200)
+                        {
+                            lastReportTick = now;
+                            double dlMb = downloaded / (1024.0 * 1024.0);
+                            progress?.Report(totalBytes > 0
+                                ? $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {(int)(downloaded * 100 / totalBytes)}%（{dlMb:F1} / {totalBytes / (1024.0 * 1024.0):F1} MB）"
+                                : $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {dlMb:F1} MB");
+                        }
                     }
                 }
-            }
 
-            progress?.Report($"正在解压{label} ({i + 1}/{ModelSpecs.Length})…");
-            Directory.CreateDirectory(destSubDir);
-            await Task.Run(() => ZipFile.ExtractToDirectory(partPath, destSubDir, overwriteFiles: true), cancellationToken);
-            try { File.Delete(partPath); } catch { }
+                progress?.Report($"正在解压{label} ({i + 1}/{ModelSpecs.Length})…");
+                Directory.CreateDirectory(destSubDir);
+                await Task.Run(() => ZipFile.ExtractToDirectory(partPath, destSubDir, overwriteFiles: true), cancellationToken);
+                try { File.Delete(partPath); } catch { }
+            }
+            catch
+            {
+                try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+                throw;
+            }
 
             if (!HasModelBinary(destSubDir))
             {

@@ -821,6 +821,18 @@
                                     <TextBlock Text="支持 Rime .dict.yaml 或「词条 &lt;Tab&gt; 拼音」.txt 词表，导入后自动部署生效" Style="{StaticResource Hint}" Margin="0,3,16,0"/>
                                 </StackPanel>
                             </DockPanel>
+                            <Border Style="{StaticResource CardDivider}"/>
+
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="修复输入法注册" Style="{StaticResource SecondaryButton}"
+                                        VerticalAlignment="Center" Click="RepairImeRegistration_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="系统输入法注册修复" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock x:Name="ImeRepairStatusText"
+                                               Text="若 Win + Space 列表中找不到 TransIME，或移动过便携版目录，点击右侧重新注册系统组件（需一次管理员确认）"
+                                               Style="{StaticResource Hint}" Margin="0,3,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
 
@@ -958,10 +970,16 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" x:Name="DownloadOfflineModelButton"
-                                        Content="一键下载离线模型" Style="{StaticResource AccentButton}"
-                                        VerticalAlignment="Center" Visibility="Collapsed"
-                                        Click="DownloadOfflineModel_Click"/>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="DownloadOfflineModelButton"
+                                            Content="一键下载离线模型" Style="{StaticResource AccentButton}"
+                                            Visibility="Collapsed"
+                                            Click="DownloadOfflineModel_Click"/>
+                                    <Button x:Name="CancelOfflineModelButton"
+                                            Content="取消下载" Style="{StaticResource SecondaryButton}"
+                                            Margin="6,0,0,0" Visibility="Collapsed"
+                                            Click="CancelOfflineModel_Click"/>
+                                </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="本地离线翻译模型（中译英 + 英译中）" Style="{StaticResource CardTitle}"/>
                                     <TextBlock x:Name="OfflineModelStatusText" Style="{StaticResource Hint}" Margin="0,3,16,0"/>
@@ -1263,20 +1281,20 @@
                                     <Border DockPanel.Dock="Right" Background="{DynamicResource SegBgBrush}" CornerRadius="7" Padding="7,2">
                                         <TextBlock Text="中文" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </Border>
-                                    <TextBlock Text="ping'guo'feng'ge" Foreground="{DynamicResource AccentBrush}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="ni'hao'shi'jie" Foreground="{DynamicResource AccentBrush}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <WrapPanel x:Name="LivePreviewCandidatesPanel" Orientation="Horizontal">
                                     <Border Background="{DynamicResource AccentBrush}" CornerRadius="7" Padding="8,3" Margin="0,0,5,3">
-                                        <TextBlock x:Name="LivePreviewCand1" Text="1 苹果风格" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="LivePreviewCand1" Text="1 你好世界" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
                                     </Border>
                                     <Border Background="{DynamicResource SubSurfaceBgBrush}" CornerRadius="7" Padding="8,3" Margin="0,0,5,3">
-                                        <TextBlock x:Name="LivePreviewCand2" Text="2 苹果" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
+                                        <TextBlock x:Name="LivePreviewCand2" Text="2 你好" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
                                     </Border>
                                     <Border Background="{DynamicResource SubSurfaceBgBrush}" CornerRadius="7" Padding="8,3" Margin="0,0,5,3">
-                                        <TextBlock x:Name="LivePreviewCand3" Text="3 评" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
+                                        <TextBlock x:Name="LivePreviewCand3" Text="3 拟" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
                                     </Border>
                                     <Border Background="{DynamicResource SubSurfaceBgBrush}" CornerRadius="7" Padding="8,3" Margin="0,0,0,3">
-                                        <TextBlock x:Name="LivePreviewCand4" Text="4 平果" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
+                                        <TextBlock x:Name="LivePreviewCand4" Text="4 逆" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14"/>
                                     </Border>
                                 </WrapPanel>
                             </StackPanel>

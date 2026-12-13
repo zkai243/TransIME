@@ -34,8 +34,8 @@ WizardStyle=modern
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
-Name: "startup"; Description: "Launch TransIME silently at Windows startup"; GroupDescription: "Startup:"; Flags: checkedonce
+Name: "desktopicon"; Description: "创建桌面快捷方式 / Create a &desktop shortcut"; GroupDescription: "附加任务 / Additional shortcuts:"
+Name: "startup"; Description: "开机静默启动 TransIME / Launch silently at Windows startup"; GroupDescription: "启动设置 / Startup:"; Flags: checkedonce
 
 [Files]
 Source: "{#SourceDir}\TransImeTsf.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
@@ -51,9 +51,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 ; Auto-check .NET 8 Desktop Runtime and register Windows TSF IME DLL
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""if (-not (Test-Path '$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App\8.*') -and (Get-Command winget -ErrorAction SilentlyContinue)) {{ winget install --id Microsoft.DotNet.DesktopRuntime.8 --accept-package-agreements --accept-source-agreements --silent }"""; StatusMsg: "Checking .NET 8 Desktop Runtime..."; Flags: runhidden waituntilterminated
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\TransImeTsf.dll"""; StatusMsg: "Registering TransIME Windows Input Method..."; Flags: runhidden waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""if (-not (Test-Path '$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App\8.*') -and (Get-Command winget -ErrorAction SilentlyContinue)) {{ winget install --id Microsoft.DotNet.DesktopRuntime.8 --accept-package-agreements --accept-source-agreements --silent }"""; StatusMsg: "正在检查 .NET 8 桌面运行时 / Checking .NET 8 Desktop Runtime..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\TransImeTsf.dll"""; StatusMsg: "正在注册 TransIME 系统输入法 / Registering TransIME IME..."; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Description: "立即启动 {#MyAppName} / Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/f /im {#MyAppExeName}"; Flags: runhidden waituntilterminated; RunOnceId: "KillTransImeHost"
