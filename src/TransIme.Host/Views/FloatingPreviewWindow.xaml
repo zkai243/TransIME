@@ -8,30 +8,65 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Focusable="False"
+        FontFamily="Segoe UI Variable Text, PingFang SC, Microsoft YaHei UI, Segoe UI"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
         MaxWidth="540"
         MinWidth="260">
+    <Window.Resources>
+        <Style x:Key="FloatBtn" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PageNavBtn" TargetType="Button" BasedOn="{StaticResource FloatBtn}">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="0,-2,0,0"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+    </Window.Resources>
+
     <Border x:Name="RootBorder"
-            Background="#F20B1120"
-            BorderThickness="1.5"
-            CornerRadius="12"
-            Padding="12,9"
-            Margin="6">
-        <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#00E5FF" Offset="0"/>
-                <GradientStop Color="#6366F1" Offset="1"/>
-            </LinearGradientBrush>
-        </Border.BorderBrush>
+            Background="#F5FFFFFF"
+            BorderBrush="#D8D8DE"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="12,10"
+            Margin="10">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.52" Color="#000000"/>
+            <DropShadowEffect x:Name="RootShadow" BlurRadius="22" ShadowDepth="6" Opacity="0.18" Color="#000000"/>
         </Border.Effect>
         <StackPanel>
             <!-- Header: Pinyin & Phase Badge -->
-            <DockPanel x:Name="HeaderDock" LastChildFill="False" Margin="0,0,0,5">
+            <DockPanel x:Name="HeaderDock" LastChildFill="False" Margin="0,0,0,6">
                 <TextBlock x:Name="PinyinText"
-                           Foreground="#8CC2FF"
+                           Foreground="#007AFF"
                            FontSize="14"
                            FontWeight="SemiBold"
                            Margin="0,0,8,0"
@@ -39,18 +74,19 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="CompactHintText"
                                Text="Tab 译英"
-                               Foreground="#6E7B91"
+                               Foreground="#8E8E93"
                                FontSize="10.5"
                                VerticalAlignment="Center"
                                Margin="8,0,6,0"
                                Visibility="Collapsed"/>
                     <Border x:Name="PhaseBadge"
-                            Background="#2A3A52"
-                            CornerRadius="4"
-                            Padding="6,2">
+                            Background="#EFEFF4"
+                            CornerRadius="8"
+                            Padding="7,2">
                         <TextBlock x:Name="PhaseText"
-                                   Foreground="#DCE8F8"
+                                   Foreground="#515154"
                                    FontSize="11"
+                                   FontWeight="Medium"
                                    Text="中文"/>
                     </Border>
                 </StackPanel>
@@ -61,40 +97,30 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
                     <Button x:Name="PrevPageButton"
                             Content="‹"
-                            Focusable="False"
+                            Style="{StaticResource PageNavBtn}"
                             ToolTip="上一页 (- / PageUp)"
-                            Width="22" Height="22"
-                            Padding="0,-2,0,0"
-                            FontSize="14"
-                            Background="#262D3B"
-                            Foreground="#9DA7B3"
-                            BorderThickness="0"
-                            Cursor="Hand"
+                            Background="#F2F2F7"
+                            Foreground="#6E6E73"
                             Click="PrevPageButton_Click"/>
                     <Button x:Name="NextPageButton"
                             Content="›"
-                            Focusable="False"
+                            Style="{StaticResource PageNavBtn}"
                             ToolTip="下一页 (= / PageDown)"
-                            Width="22" Height="22"
                             Margin="3,0,0,0"
-                            Padding="0,-2,0,0"
-                            FontSize="14"
-                            Background="#262D3B"
-                            Foreground="#9DA7B3"
-                            BorderThickness="0"
-                            Cursor="Hand"
+                            Background="#F2F2F7"
+                            Foreground="#6E6E73"
                             Click="NextPageButton_Click"/>
                 </StackPanel>
                 <WrapPanel x:Name="CandidatesPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
             </DockPanel>
 
             <!-- Chinese / English Source Draft Box -->
-            <Border x:Name="ChineseDraftBorder" Background="#262D3B" CornerRadius="6" Padding="8,6" Margin="0,4,0,6" Visibility="Collapsed">
+            <Border x:Name="ChineseDraftBorder" Background="#F2F2F7" CornerRadius="9" Padding="10,7" Margin="0,4,0,6" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="SourceDraftLabel" Text="中文原文" Foreground="#8B98B0" FontSize="10.5"/>
+                    <TextBlock x:Name="SourceDraftLabel" Text="中文原文" Foreground="#8E8E93" FontSize="10.5"/>
                     <TextBlock x:Name="ChineseDraftText"
-                               Foreground="#FFFFFF"
-                               FontSize="15"
+                               Foreground="#1D1D1F"
+                               FontSize="14.5"
                                FontWeight="Medium"
                                TextWrapping="Wrap"
                                Margin="0,2,0,0"/>
@@ -103,17 +129,17 @@
 
             <!-- Optional ECDICT Dictionary Hint Box (for single-word En->Zh) -->
             <Border x:Name="DictionaryHintBorder"
-                    Background="#1F2937"
-                    BorderBrush="#3A4A63"
+                    Background="#F2F2F7"
+                    BorderBrush="#E5E5EA"
                     BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8,6"
+                    CornerRadius="9"
+                    Padding="10,7"
                     Margin="0,0,0,6"
                     Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="ECDICT 本地词典释义" Foreground="#79C0FF" FontSize="10.5"/>
+                    <TextBlock x:Name="DictionaryHintLabel" Text="ECDICT 本地词典释义" Foreground="#007AFF" FontSize="10.5" FontWeight="Medium"/>
                     <TextBlock x:Name="DictionaryHintText"
-                               Foreground="#DCE8F8"
+                               Foreground="#1D1D1F"
                                FontSize="12.5"
                                TextWrapping="Wrap"
                                Margin="0,2,0,0"/>
@@ -122,17 +148,17 @@
 
             <!-- English Preview Box -->
             <Border x:Name="EnglishPreviewBorder"
-                    Background="#1B3328"
-                    BorderBrush="#3FB950"
+                    Background="#EAF9EE"
+                    BorderBrush="#A6E3B7"
                     BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8,6"
+                    CornerRadius="9"
+                    Padding="10,7"
                     Margin="0,0,0,6"
                     Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="EnglishLabel" Text="英文预览（按 空格 确认上屏）" Foreground="#7EE787" FontSize="10.5"/>
+                    <TextBlock x:Name="EnglishLabel" Text="英文预览（按 空格 确认上屏）" Foreground="#1D8338" FontSize="10.5" FontWeight="Medium"/>
                     <TextBlock x:Name="EnglishPreviewText"
-                               Foreground="#FFFFFF"
+                               Foreground="#1D1D1F"
                                FontSize="15"
                                FontWeight="SemiBold"
                                TextWrapping="Wrap"
@@ -145,47 +171,39 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="CodeCaseButton"
                             Content="命名 Ctrl+K"
+                            Style="{StaticResource FloatBtn}"
                             ToolTip="循环切换 camelCase / PascalCase / snake_case / kebab-case / CONSTANT_CASE"
-                            Focusable="False"
-                            Padding="8,3"
-                            Margin="4,0,0,0"
-                            Background="#1D4ED8"
+                            Margin="5,0,0,0"
+                            Background="#5856D6"
                             Foreground="White"
-                            BorderThickness="0"
                             Visibility="Collapsed"
                             Click="CodeCaseButton_Click"/>
                     <Button x:Name="ConfirmButton"
                             Content="确认上屏"
-                            Focusable="False"
-                            Padding="8,3"
-                            Margin="4,0,0,0"
-                            Background="#238636"
+                            Style="{StaticResource FloatBtn}"
+                            Margin="5,0,0,0"
+                            Background="#007AFF"
                             Foreground="White"
-                            BorderThickness="0"
                             Visibility="Collapsed"
                             Click="ConfirmButton_Click"/>
                     <Button x:Name="RetryButton"
                             Content="重试"
-                            Focusable="False"
-                            Padding="8,3"
-                            Margin="4,0,0,0"
-                            Background="#9E6A03"
+                            Style="{StaticResource FloatBtn}"
+                            Margin="5,0,0,0"
+                            Background="#FF9500"
                             Foreground="White"
-                            BorderThickness="0"
                             Visibility="Collapsed"
                             Click="RetryButton_Click"/>
                     <Button x:Name="CancelButton"
                             Content="取消"
-                            Focusable="False"
-                            Padding="8,3"
-                            Margin="4,0,0,0"
-                            Background="#3B4252"
-                            Foreground="#E5E9F0"
-                            BorderThickness="0"
+                            Style="{StaticResource FloatBtn}"
+                            Margin="5,0,0,0"
+                            Background="#EFEFF4"
+                            Foreground="#1D1D1F"
                             Click="CancelButton_Click"/>
                 </StackPanel>
                 <TextBlock x:Name="StatusText"
-                           Foreground="#A6B4C8"
+                           Foreground="#8E8E93"
                            FontSize="11"
                            VerticalAlignment="Center"
                            TextWrapping="Wrap"

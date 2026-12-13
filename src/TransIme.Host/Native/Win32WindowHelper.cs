@@ -45,15 +45,29 @@ public static class Win32WindowHelper
 
     public static void ApplyDarkTitleBar(Window window)
     {
+        ApplyTitleBarTheme(window, isDark: true);
+    }
+
+    public static void ApplyTitleBarTheme(Window window, bool isDark)
+    {
         try
         {
             IntPtr hwnd = new WindowInteropHelper(window).EnsureHandle();
-            int useDark = 1;
+            int useDark = isDark ? 1 : 0;
             // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win11 / Win10 20H1+), fallback 19 for older Win10
             if (DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int)) != 0)
             {
                 DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
             }
+
+            // DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2 (Windows 11)
+            int cornerPref = 2;
+            DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
+
+            // DWMWA_CAPTION_COLOR = 35 (Windows 11, COLORREF = 0x00BBGGRR)
+            // Light: #F5F5F7 -> 0x00F7F5F5, Dark: #1E1E20 -> 0x00201E1E
+            int captionColor = isDark ? 0x00201E1E : 0x00F7F5F5;
+            DwmSetWindowAttribute(hwnd, 35, ref captionColor, sizeof(int));
         }
         catch { }
     }
@@ -152,7 +166,7 @@ public static class Win32WindowHelper
 
     public static bool ShouldUseLightTheme(string? floatingThemeMode)
     {
-        if (string.Equals(floatingThemeMode, "Light", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(floatingThemeMode, "Dark", StringComparison.OrdinalIgnoreCase)) return false;
         if (string.Equals(floatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase))
         {
             long now = Environment.TickCount64;
@@ -161,7 +175,7 @@ public static class Win32WindowHelper
                 return _cachedSystemLightTheme;
             }
 
-            bool isLight = false;
+            bool isLight = true;
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -176,6 +190,6 @@ public static class Win32WindowHelper
             _lastThemeCheckTick = now;
             return isLight;
         }
-        return false;
+        return true;
     }
 }

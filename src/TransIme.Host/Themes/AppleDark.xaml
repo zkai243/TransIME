@@ -1,0 +1,64 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- ===== Apple macOS / iOS Dark Palette ===== -->
+    <SolidColorBrush x:Key="WindowBgBrush" Color="#1E1E20"/>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#252528"/>
+    <SolidColorBrush x:Key="SidebarBorderBrush" Color="#35353A"/>
+
+    <SolidColorBrush x:Key="CardBrush" Color="#2A2A2E"/>
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#3A3A3F"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#38383D"/>
+    <SolidColorBrush x:Key="SubSurfaceBgBrush" Color="#222226"/>
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F5F5F7"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A1A1A6"/>
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#7C7C82"/>
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#0A84FF"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#2191FF"/>
+    <SolidColorBrush x:Key="AccentSoftBgBrush" Color="#1A2E47"/>
+    <SolidColorBrush x:Key="AccentSoftBorderBrush" Color="#2A4D78"/>
+
+    <SolidColorBrush x:Key="SuccessBrush" Color="#30D158"/>
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#5EE07E"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#FF9F0A"/>
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#FFB340"/>
+    <SolidColorBrush x:Key="WarningSoftBgBrush" Color="#3A2D18"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#FF453A"/>
+    <SolidColorBrush x:Key="DangerBorderBrush" Color="#6E2B2B"/>
+    <SolidColorBrush x:Key="DangerHoverBgBrush" Color="#3D2020"/>
+    <SolidColorBrush x:Key="PurpleAccentBrush" Color="#5E5CE6"/>
+    <SolidColorBrush x:Key="PinkAccentBrush" Color="#FF375F"/>
+
+    <SolidColorBrush x:Key="NavHoverBgBrush" Color="#323236"/>
+    <SolidColorBrush x:Key="NavActiveBgBrush" Color="#0A84FF"/>
+    <SolidColorBrush x:Key="NavActiveTextBrush" Color="#FFFFFF"/>
+
+    <SolidColorBrush x:Key="SegBgBrush" Color="#38383D"/>
+    <SolidColorBrush x:Key="SegThumbBrush" Color="#505056"/>
+    <SolidColorBrush x:Key="SegThumbBorderBrush" Color="#606067"/>
+
+    <SolidColorBrush x:Key="BtnSecBgBrush" Color="#36363B"/>
+    <SolidColorBrush x:Key="BtnSecHoverBgBrush" Color="#424248"/>
+    <SolidColorBrush x:Key="BtnSecBorderBrush" Color="#4A4A50"/>
+
+    <SolidColorBrush x:Key="InputBgBrush" Color="#202024"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#424247"/>
+    <SolidColorBrush x:Key="InputHoverBorderBrush" Color="#5A5A60"/>
+
+    <SolidColorBrush x:Key="KeyCapBgBrush" Color="#36363B"/>
+    <SolidColorBrush x:Key="KeyCapBorderBrush" Color="#4E4E54"/>
+
+    <SolidColorBrush x:Key="ToggleOffBgBrush" Color="#48484D"/>
+    <SolidColorBrush x:Key="ToggleKnobBrush" Color="#FFFFFF"/>
+
+    <SolidColorBrush x:Key="OptionActiveBgBrush" Color="#1F2D3F"/>
+
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#4C4C52"/>
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#636369"/>
+
+    <SolidColorBrush x:Key="LogTextBrush" Color="#D1D1D6"/>
+    <SolidColorBrush x:Key="PopupBgBrush" Color="#2C2C30"/>
+    <SolidColorBrush x:Key="PopupBorderBrush" Color="#46464C"/>
+    <SolidColorBrush x:Key="PopupHoverBgBrush" Color="#3A3A40"/>
+</ResourceDictionary>

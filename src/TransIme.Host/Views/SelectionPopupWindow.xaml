@@ -8,82 +8,126 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Focusable="False"
+        FontFamily="Segoe UI Variable Text, PingFang SC, Microsoft YaHei UI, Segoe UI"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
         MaxWidth="460"
-        MinWidth="300">
+        MinWidth="310">
+    <Window.Resources>
+        <Style x:Key="PopBtn" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="IconCircleBtn" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="13">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Border x:Name="RootBorder"
-            Background="#F50B1120"
-            BorderThickness="1.5"
-            CornerRadius="12"
-            Padding="14,11"
-            Margin="6">
-        <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#00E5FF" Offset="0"/>
-                <GradientStop Color="#7C3AED" Offset="1"/>
-            </LinearGradientBrush>
-        </Border.BorderBrush>
+            Background="#F7FFFFFF"
+            BorderBrush="#D8D8DE"
+            BorderThickness="1"
+            CornerRadius="15"
+            Padding="16,13"
+            Margin="10">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="#000000"/>
+            <DropShadowEffect x:Name="RootShadow" BlurRadius="24" ShadowDepth="6" Opacity="0.18" Color="#000000"/>
         </Border.Effect>
         <StackPanel>
-            <!-- Top Row: Source Text + Speak Button + Engine Badge -->
-            <DockPanel Margin="0,0,0,6">
+            <!-- Top Row: Source Text + Icon Actions + Engine Badge -->
+            <DockPanel Margin="0,0,0,5">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button x:Name="StarButton"
                             Content="☆"
+                            Style="{StaticResource IconCircleBtn}"
                             ToolTip="收藏到生词本"
-                            Focusable="False"
-                            Padding="6,1"
                             Margin="0,0,5,0"
-                            FontSize="12.5"
-                            Background="#162238"
-                            Foreground="#FBBF24"
-                            BorderBrush="#243B5E"
-                            BorderThickness="1"
-                            Cursor="Hand"
+                            FontSize="13"
+                            Background="#F2F2F7"
+                            Foreground="#FF9500"
                             Visibility="Collapsed"
                             Click="StarButton_Click"/>
                     <Button x:Name="SpeakButton"
                             Content="🔊"
+                            Style="{StaticResource IconCircleBtn}"
                             ToolTip="朗读英文发音（系统离线语音）"
-                            Focusable="False"
-                            Padding="6,1"
                             Margin="0,0,6,0"
-                            FontSize="12"
-                            Background="#162238"
-                            Foreground="#38BDF8"
-                            BorderBrush="#243B5E"
-                            BorderThickness="1"
-                            Cursor="Hand"
+                            FontSize="11.5"
+                            Background="#F2F2F7"
+                            Foreground="#007AFF"
                             Visibility="Collapsed"
                             Click="SpeakButton_Click"/>
-                    <Border Background="#112438" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
-                        <TextBlock x:Name="EngineBadge" Foreground="#38E8FF" FontSize="10.5" FontWeight="SemiBold"/>
+                    <Border x:Name="EngineBadgeBorder" Background="#EFEFF4" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                        <TextBlock x:Name="EngineBadge" Foreground="#515154" FontSize="10.5" FontWeight="Medium"/>
                     </Border>
                 </StackPanel>
                 <TextBlock x:Name="SourceText"
-                           Foreground="#E0F2FE"
-                           FontSize="14.5"
+                           Foreground="#1D1D1F"
+                           FontSize="16"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap"
-                           Margin="0,0,8,0"/>
+                           Margin="0,0,10,0"/>
             </DockPanel>
 
             <!-- Phonetic / Tag Row -->
             <TextBlock x:Name="PhoneticText"
-                       Foreground="#7DD3FC"
+                       Foreground="#6E6E73"
                        FontSize="12"
-                       Margin="0,0,0,6"
+                       Margin="0,0,0,8"
                        Visibility="Collapsed"/>
 
             <!-- Translation Result -->
-            <Border x:Name="ResultBorder" Background="#111A2E" BorderBrush="#1E2E4A" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,9">
+            <Border x:Name="ResultBorder" Background="#F5F5F7" BorderBrush="#E8E8ED" BorderThickness="1" CornerRadius="10" Padding="11,9" Margin="0,0,0,10">
                 <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                     <TextBlock x:Name="ResultText"
-                               Foreground="#F8FAFC"
-                               FontSize="14"
+                               Foreground="#1D1D1F"
+                               FontSize="13.5"
                                TextWrapping="Wrap"
                                LineHeight="21"/>
                 </ScrollViewer>
@@ -94,36 +138,28 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="ReplaceButton"
                             Content="替换 (Enter)"
-                            Focusable="False"
-                            Padding="10,4"
+                            Style="{StaticResource PopBtn}"
                             Margin="0,0,6,0"
-                            Background="#0284C7"
+                            Background="#007AFF"
                             Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"
                             Visibility="Collapsed"
                             Click="ReplaceButton_Click"/>
                     <Button x:Name="CopyButton"
                             Content="复制译文"
-                            Focusable="False"
-                            Padding="10,4"
+                            Style="{StaticResource PopBtn}"
                             Margin="0,0,6,0"
-                            Background="#0D9488"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Cursor="Hand"
+                            Background="#EFEFF4"
+                            Foreground="#1D1D1F"
                             Click="CopyButton_Click"/>
-                    <Button Content="关闭 (Esc)"
-                            Focusable="False"
-                            Padding="9,4"
-                            Background="#1E293B"
-                            Foreground="#CBD5E1"
-                            BorderThickness="0"
-                            Cursor="Hand"
+                    <Button x:Name="CloseButton"
+                            Content="关闭"
+                            Style="{StaticResource PopBtn}"
+                            Background="#EFEFF4"
+                            Foreground="#6E6E73"
                             Click="CloseButton_Click"/>
                 </StackPanel>
                 <TextBlock x:Name="MetaText"
-                           Foreground="#64748B"
+                           Foreground="#8E8E93"
                            FontSize="11"
                            VerticalAlignment="Center"
                            Margin="0,0,8,0"/>

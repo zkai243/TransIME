@@ -14,6 +14,7 @@ using TransIme.Core.Selection;
 using TransIme.Core.StateMachine;
 using TransIme.Core.Translation;
 using TransIme.Host.Native;
+using TransIme.Host.Themes;
 
 namespace TransIme.Host.Views;
 
@@ -64,7 +65,6 @@ public partial class ControlPanelWindow : Window
         string pipeName)
     {
         InitializeComponent();
-        SourceInitialized += (_, _) => Win32WindowHelper.ApplyDarkTitleBar(this);
         _mockProvider = mockProvider;
         _openAiProvider = openAiProvider;
         _azureProvider = azureProvider;
@@ -77,6 +77,7 @@ public partial class ControlPanelWindow : Window
         _secretStore = secretStore;
         _historyStore = historyStore;
         _settings = settings;
+        SourceInitialized += (_, _) => ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
         _historyStore.HistoryChanged += () => Dispatcher.BeginInvoke(RefreshHistoryList);
 
         InitHotkeySelectors();
@@ -145,9 +146,10 @@ public partial class ControlPanelWindow : Window
         FontSize16Radio.IsChecked = _settings.CandidateFontSize == 16;
         FontSize18Radio.IsChecked = _settings.CandidateFontSize >= 18;
         FontSize14Radio.IsChecked = _settings.CandidateFontSize == 14 || (_settings.CandidateFontSize != 13 && _settings.CandidateFontSize != 16 && _settings.CandidateFontSize < 18);
-        ThemeLightRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Light", StringComparison.OrdinalIgnoreCase);
+        ThemeDarkRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Dark", StringComparison.OrdinalIgnoreCase);
         ThemeAutoRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase);
-        ThemeDarkRadio.IsChecked = !ThemeLightRadio.IsChecked.GetValueOrDefault() && !ThemeAutoRadio.IsChecked.GetValueOrDefault();
+        ThemeLightRadio.IsChecked = !ThemeDarkRadio.IsChecked.GetValueOrDefault() && !ThemeAutoRadio.IsChecked.GetValueOrDefault();
+        ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -441,9 +443,10 @@ public partial class ControlPanelWindow : Window
         else if (FontSize18Radio.IsChecked == true) _settings.CandidateFontSize = 18;
         else _settings.CandidateFontSize = 14;
 
-        if (ThemeLightRadio.IsChecked == true) _settings.FloatingThemeMode = "Light";
+        if (ThemeDarkRadio.IsChecked == true) _settings.FloatingThemeMode = "Dark";
         else if (ThemeAutoRadio.IsChecked == true) _settings.FloatingThemeMode = "Auto";
-        else _settings.FloatingThemeMode = "Dark";
+        else _settings.FloatingThemeMode = "Light";
+        ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
 
         if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
         else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
@@ -504,12 +507,23 @@ public partial class ControlPanelWindow : Window
             string json = await http.GetStringAsync("https://api.github.com/repos/zkai243/TransIME/releases/latest");
             using var doc = JsonDocument.Parse(json);
             string latestTag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
+            string releaseName = doc.RootElement.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? "") : "";
+            string releaseBody = doc.RootElement.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
             string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? _latestReleaseUrl) : _latestReleaseUrl;
 
             if (!string.IsNullOrWhiteSpace(latestTag) &&
                 !string.Equals(latestTag, CurrentAppVersion, StringComparison.OrdinalIgnoreCase) &&
                 IsNewerVersion(latestTag, CurrentAppVersion))
             {
+                bool isCritical = IsCriticalUpdate(releaseName, releaseBody);
+
+                // For non-critical updates, respect the user's "Skip this version" preference on silent checks
+                if (silent && !isCritical &&
+                    string.Equals(_settings.SkippedUpdateTag, latestTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
                 _latestReleaseUrl = htmlUrl;
                 _latestTag = latestTag;
                 _latestInstallerUrl = null;
@@ -534,29 +548,164 @@ public partial class ControlPanelWindow : Window
                 }
 
                 DownloadUpdateButton.Content = _latestInstallerUrl != null ? "立即更新" : "前往下载";
-                OpenReleasePageButton.Visibility = Visibility.Collapsed;
-                UpdateBannerText.Text = _latestInstallerUrl != null
-                    ? $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧「立即更新」软件内自动下载并安装。"
-                    : $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），点击右侧前往 GitHub 下载更新。";
-                UpdateBannerBorder.Visibility = Visibility.Visible;
                 DownloadUpdateButton.Visibility = Visibility.Visible;
+                OpenReleasePageButton.Visibility = Visibility.Collapsed;
+                UpdateMirrorCheckBox.Visibility = _latestInstallerUrl != null ? Visibility.Visible : Visibility.Collapsed;
+
+                UpdateReleaseTitleText.Text = string.IsNullOrWhiteSpace(releaseName) ||
+                    string.Equals(releaseName.Trim(), latestTag.Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? latestTag
+                    : $"{latestTag} · {releaseName.Trim()}";
+                UpdateNotesText.Text = FormatReleaseNotes(releaseBody);
+                UpdateNotesBorder.Visibility = Visibility.Visible;
+
+                if (isCritical)
+                {
+                    UpdateCriticalBadge.Visibility = Visibility.Visible;
+                    UpdateBannerBorder.SetResourceReference(Border.BackgroundProperty, "WarningSoftBgBrush");
+                    UpdateBannerBorder.SetResourceReference(Border.BorderBrushProperty, "WarningBrush");
+                    UpdateBannerText.Text = $"发现重大修复版本 {latestTag}（当前 {CurrentAppVersion}），包含严重问题修复，建议立即更新。";
+                    // Critical bugfix updates cannot be skipped or dismissed silently
+                    RemindLaterUpdateButton.Visibility = Visibility.Collapsed;
+                    SkipVersionButton.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    UpdateCriticalBadge.Visibility = Visibility.Collapsed;
+                    UpdateBannerBorder.SetResourceReference(Border.BackgroundProperty, "AccentSoftBgBrush");
+                    UpdateBannerBorder.SetResourceReference(Border.BorderBrushProperty, "AccentSoftBorderBrush");
+                    UpdateBannerText.Text = $"发现新版本 {latestTag}（当前 {CurrentAppVersion}），可查看下方更新日志后自由选择是否更新。";
+                    RemindLaterUpdateButton.Visibility = Visibility.Visible;
+                    SkipVersionButton.Visibility = Visibility.Visible;
+                }
+
+                UpdateBannerBorder.Visibility = Visibility.Visible;
+
+                if (isCritical)
+                {
+                    NavTabs.SelectedIndex = 0;
+                    if (!IsVisible)
+                    {
+                        Show();
+                    }
+                    if (WindowState == WindowState.Minimized)
+                    {
+                        WindowState = WindowState.Normal;
+                    }
+                    Activate();
+                }
             }
             else if (!silent)
             {
+                UpdateCriticalBadge.Visibility = Visibility.Collapsed;
+                UpdateBannerBorder.SetResourceReference(Border.BackgroundProperty, "AccentSoftBgBrush");
+                UpdateBannerBorder.SetResourceReference(Border.BorderBrushProperty, "AccentSoftBorderBrush");
                 UpdateBannerText.Text = $"当前已是最新版本（{CurrentAppVersion}）。";
-                UpdateBannerBorder.Visibility = Visibility.Visible;
+                UpdateNotesBorder.Visibility = Visibility.Collapsed;
+                UpdateMirrorCheckBox.Visibility = Visibility.Collapsed;
                 DownloadUpdateButton.Visibility = Visibility.Collapsed;
+                OpenReleasePageButton.Visibility = Visibility.Collapsed;
+                RemindLaterUpdateButton.Visibility = Visibility.Collapsed;
+                SkipVersionButton.Visibility = Visibility.Collapsed;
+                UpdateBannerBorder.Visibility = Visibility.Visible;
             }
         }
         catch
         {
             if (!silent)
             {
+                UpdateCriticalBadge.Visibility = Visibility.Collapsed;
+                UpdateBannerBorder.SetResourceReference(Border.BackgroundProperty, "AccentSoftBgBrush");
+                UpdateBannerBorder.SetResourceReference(Border.BorderBrushProperty, "AccentSoftBorderBrush");
                 UpdateBannerText.Text = "检查更新失败（请检查网络连接，或稍后重试）。";
-                UpdateBannerBorder.Visibility = Visibility.Visible;
+                UpdateNotesBorder.Visibility = Visibility.Collapsed;
+                UpdateMirrorCheckBox.Visibility = Visibility.Collapsed;
                 DownloadUpdateButton.Visibility = Visibility.Collapsed;
+                OpenReleasePageButton.Visibility = Visibility.Collapsed;
+                RemindLaterUpdateButton.Visibility = Visibility.Collapsed;
+                SkipVersionButton.Visibility = Visibility.Collapsed;
+                UpdateBannerBorder.Visibility = Visibility.Visible;
             }
         }
+    }
+
+    /// <summary>
+    /// Detects critical / major bugfix releases from GitHub Release title or body markers
+    /// (e.g., [CRITICAL], [URGENT], [SECURITY], 【重大修复】, 【紧急更新】, 严重 bug, 强制更新).
+    /// </summary>
+    private static bool IsCriticalUpdate(string? releaseName, string? releaseBody)
+    {
+        string combined = $"{releaseName}\n{releaseBody}";
+        string[] markers =
+        [
+            "[CRITICAL]", "[URGENT]", "[SECURITY]", "[HOTFIX]",
+            "【重大修复】", "【紧急更新】", "【严重Bug】", "【严重 Bug】", "【安全更新】",
+            "重大bug", "重大 bug", "严重bug", "严重 bug", "强制更新"
+        ];
+        foreach (string marker in markers)
+        {
+            if (combined.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string FormatReleaseNotes(string? rawBody)
+    {
+        if (string.IsNullOrWhiteSpace(rawBody))
+        {
+            return "本次更新未附带详细更新日志，可前往 GitHub 发布页查看详情。";
+        }
+
+        var lines = rawBody.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var formatted = new List<string>(lines.Length);
+        bool prevEmpty = false;
+
+        foreach (string raw in lines)
+        {
+            string line = raw.Trim();
+            if (string.IsNullOrEmpty(line))
+            {
+                if (!prevEmpty && formatted.Count > 0)
+                {
+                    formatted.Add(string.Empty);
+                    prevEmpty = true;
+                }
+                continue;
+            }
+
+            prevEmpty = false;
+            line = line.TrimStart('#').Trim();
+            if (line.StartsWith("- ") || line.StartsWith("* "))
+            {
+                line = "• " + line[2..].Trim();
+            }
+            line = line.Replace("**", string.Empty).Replace("`", string.Empty);
+            formatted.Add(line);
+        }
+
+        string text = string.Join(Environment.NewLine, formatted).Trim();
+        return string.IsNullOrWhiteSpace(text)
+            ? "本次更新未附带详细更新日志，可前往 GitHub 发布页查看详情。"
+            : text;
+    }
+
+    private void RemindLaterUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateBannerBorder.Visibility = Visibility.Collapsed;
+    }
+
+    private void SkipVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_latestTag))
+        {
+            _settings.SkippedUpdateTag = _latestTag;
+            _settingsStore.Save(_settings);
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] User skipped optional update {_latestTag}.");
+        }
+        UpdateBannerBorder.Visibility = Visibility.Collapsed;
     }
 
     private static bool IsNewerVersion(string latestTag, string currentTag)
@@ -592,6 +741,8 @@ public partial class ControlPanelWindow : Window
         _isDownloadingUpdate = true;
         DownloadUpdateButton.IsEnabled = false;
         CheckUpdateButton.IsEnabled = false;
+        RemindLaterUpdateButton.IsEnabled = false;
+        SkipVersionButton.IsEnabled = false;
         OpenReleasePageButton.Visibility = Visibility.Collapsed;
         DownloadUpdateButton.Content = "下载中…";
 
@@ -682,6 +833,8 @@ public partial class ControlPanelWindow : Window
             _isDownloadingUpdate = false;
             DownloadUpdateButton.IsEnabled = true;
             CheckUpdateButton.IsEnabled = true;
+            RemindLaterUpdateButton.IsEnabled = true;
+            SkipVersionButton.IsEnabled = true;
         }
     }
 
@@ -757,15 +910,16 @@ public partial class ControlPanelWindow : Window
         var items = query.ToList();
         if (items.Count == 0)
         {
-            HistoryListPanel.Children.Add(new TextBlock
+            var emptyText = new TextBlock
             {
                 Text = string.IsNullOrEmpty(keyword)
                     ? "暂无翻译或查词记录。使用 Tab 翻译或 Ctrl+Shift+D 划词后，记录会自动显示在这里。"
                     : $"未找到包含「{keyword}」的历史记录。",
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B)),
                 Margin = new Thickness(12, 16, 12, 16),
                 FontSize = 12.5
-            });
+            };
+            emptyText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            HistoryListPanel.Children.Add(emptyText);
             return;
         }
 
@@ -773,13 +927,13 @@ public partial class ControlPanelWindow : Window
         {
             var card = new Border
             {
-                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x17, 0x2A)),
-                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0x2E, 0x4A)),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 10, 14, 10),
                 Margin = new Thickness(0, 0, 0, 8)
             };
+            card.SetResourceReference(Border.BackgroundProperty, "SubSurfaceBgBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "CardBorderBrush");
 
             var dock = new DockPanel();
             var actions = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -789,11 +943,11 @@ public partial class ControlPanelWindow : Window
             {
                 Content = entry.IsStarred ? "★" : "☆",
                 ToolTip = entry.IsStarred ? "移出生词本" : "收藏到生词本",
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24)),
-                Padding = new Thickness(7, 3, 7, 3),
+                Padding = new Thickness(8, 3, 8, 3),
                 Margin = new Thickness(6, 0, 0, 0),
                 Style = (Style)FindResource("SecondaryButton")
             };
+            starBtn.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "WarningBrush");
             starBtn.Click += (_, _) => _historyStore.ToggleStar(entry.Source, entry.Translation, entry.Direction, entry.Engine, entry.IsWord);
             actions.Children.Add(starBtn);
 
@@ -802,7 +956,7 @@ public partial class ControlPanelWindow : Window
             {
                 Content = "🔊",
                 ToolTip = "朗读英文",
-                Padding = new Thickness(7, 3, 7, 3),
+                Padding = new Thickness(8, 3, 8, 3),
                 Margin = new Thickness(6, 0, 0, 0),
                 Style = (Style)FindResource("SecondaryButton")
             };
@@ -812,7 +966,7 @@ public partial class ControlPanelWindow : Window
             var copyBtn = new System.Windows.Controls.Button
             {
                 Content = "复制",
-                Padding = new Thickness(9, 3, 9, 3),
+                Padding = new Thickness(10, 3, 10, 3),
                 Margin = new Thickness(6, 0, 0, 0),
                 Style = (Style)FindResource("SecondaryButton")
             };
@@ -825,28 +979,34 @@ public partial class ControlPanelWindow : Window
 
             var content = new StackPanel();
             string header = $"{entry.TimestampUtc.ToLocalTime():MM-dd HH:mm}  ·  {entry.Direction}  ·  {(entry.IsWord ? "单词" : "句子")}";
-            content.Children.Add(new TextBlock
+            var headerText = new TextBlock
             {
                 Text = header,
                 FontSize = 11,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0xBD, 0xF8))
-            });
-            content.Children.Add(new TextBlock
+                FontWeight = FontWeights.Medium
+            };
+            headerText.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            content.Children.Add(headerText);
+
+            var srcText = new TextBlock
             {
                 Text = entry.Source,
                 FontSize = 13,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCB, 0xD5, 0xE1)),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 0, 2)
-            });
-            content.Children.Add(new TextBlock
+            };
+            srcText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            content.Children.Add(srcText);
+
+            var dstText = new TextBlock
             {
                 Text = entry.Translation,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF8, 0xFA, 0xFC)),
                 TextWrapping = TextWrapping.Wrap
-            });
+            };
+            dstText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            content.Children.Add(dstText);
 
             dock.Children.Add(content);
             card.Child = dock;

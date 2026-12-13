@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using TransIme.Core.Config;
@@ -13,26 +12,47 @@ namespace TransIme.Host.Views;
 
 public partial class FloatingPreviewWindow : Window
 {
-    private static readonly SolidColorBrush WarnBgBrush = CreateFrozenBrush(0x3B, 0x26, 0x16);
-    private static readonly SolidColorBrush WarnBorderBrush = CreateFrozenBrush(0xD2, 0x99, 0x22);
-    private static readonly SolidColorBrush WarnTextBrush = CreateFrozenBrush(0xF2, 0xCC, 0x60);
-    private static readonly SolidColorBrush ReadyBgBrush = CreateFrozenBrush(0x1B, 0x33, 0x28);
-    private static readonly SolidColorBrush ReadyBorderBrush = CreateFrozenBrush(0x3F, 0xB9, 0x50);
-    private static readonly SolidColorBrush ReadyTextBrush = CreateFrozenBrush(0x7E, 0xE7, 0x87);
-    private static readonly SolidColorBrush ActiveCandBgBrush = CreateFrozenBrush(0x1F, 0x6F, 0xEB);
-    private static readonly SolidColorBrush InactiveCandBgBrush = CreateFrozenBrush(0x26, 0x2D, 0x3B);
-    private static readonly SolidColorBrush LightInactiveCandBgBrush = CreateFrozenBrush(0xE2, 0xE8, 0xF0);
+    // Light theme Apple brushes
+    private static readonly SolidColorBrush LightRootBgBrush = CreateFrozenBrushA(0xF6, 0xFF, 0xFF, 0xFF);
+    private static readonly SolidColorBrush LightRootBorderBrush = CreateFrozenBrush(0xD8, 0xD8, 0xDE);
+    private static readonly SolidColorBrush LightPinyinBrush = CreateFrozenBrush(0x00, 0x7A, 0xFF);
+    private static readonly SolidColorBrush LightPhaseBadgeBgBrush = CreateFrozenBrush(0xEF, 0xEF, 0xF4);
+    private static readonly SolidColorBrush LightPhaseBadgeTextBrush = CreateFrozenBrush(0x51, 0x51, 0x54);
+    private static readonly SolidColorBrush LightSubSurfaceBgBrush = CreateFrozenBrush(0xF2, 0xF2, 0xF7);
+    private static readonly SolidColorBrush LightSubBorderBrush = CreateFrozenBrush(0xE5, 0xE5, 0xEA);
+    private static readonly SolidColorBrush LightTextPrimaryBrush = CreateFrozenBrush(0x1D, 0x1D, 0x1F);
+    private static readonly SolidColorBrush LightTextSecondaryBrush = CreateFrozenBrush(0x6E, 0x6E, 0x73);
+    private static readonly SolidColorBrush LightTextTertiaryBrush = CreateFrozenBrush(0x8E, 0x8E, 0x93);
+    private static readonly SolidColorBrush LightActiveCandBgBrush = CreateFrozenBrush(0x00, 0x7A, 0xFF);
+    private static readonly SolidColorBrush LightInactiveCandBgBrush = CreateFrozenBrush(0xF2, 0xF2, 0xF7);
+    private static readonly SolidColorBrush LightReadyBgBrush = CreateFrozenBrush(0xEA, 0xF9, 0xEE);
+    private static readonly SolidColorBrush LightReadyBorderBrush = CreateFrozenBrush(0xA6, 0xE3, 0xB7);
+    private static readonly SolidColorBrush LightReadyTextBrush = CreateFrozenBrush(0x1D, 0x83, 0x38);
+    private static readonly SolidColorBrush LightWarnBgBrush = CreateFrozenBrush(0xFF, 0xF4, 0xE5);
+    private static readonly SolidColorBrush LightWarnBorderBrush = CreateFrozenBrush(0xFF, 0xCC, 0x80);
+    private static readonly SolidColorBrush LightWarnTextBrush = CreateFrozenBrush(0xB2, 0x5E, 0x00);
+
+    // Dark theme Apple brushes
+    private static readonly SolidColorBrush DarkRootBgBrush = CreateFrozenBrushA(0xF2, 0x22, 0x22, 0x26);
+    private static readonly SolidColorBrush DarkRootBorderBrush = CreateFrozenBrush(0x46, 0x46, 0x4C);
+    private static readonly SolidColorBrush DarkPinyinBrush = CreateFrozenBrush(0x0A, 0x84, 0xFF);
+    private static readonly SolidColorBrush DarkPhaseBadgeBgBrush = CreateFrozenBrush(0x36, 0x36, 0x3B);
+    private static readonly SolidColorBrush DarkPhaseBadgeTextBrush = CreateFrozenBrush(0xD1, 0xD1, 0xD6);
+    private static readonly SolidColorBrush DarkSubSurfaceBgBrush = CreateFrozenBrush(0x2C, 0x2C, 0x30);
+    private static readonly SolidColorBrush DarkSubBorderBrush = CreateFrozenBrush(0x3E, 0x3E, 0x44);
+    private static readonly SolidColorBrush DarkTextPrimaryBrush = CreateFrozenBrush(0xF5, 0xF5, 0xF7);
+    private static readonly SolidColorBrush DarkTextSecondaryBrush = CreateFrozenBrush(0xA1, 0xA1, 0xA6);
+    private static readonly SolidColorBrush DarkTextTertiaryBrush = CreateFrozenBrush(0x7C, 0x7C, 0x82);
+    private static readonly SolidColorBrush DarkActiveCandBgBrush = CreateFrozenBrush(0x0A, 0x84, 0xFF);
+    private static readonly SolidColorBrush DarkInactiveCandBgBrush = CreateFrozenBrush(0x2E, 0x2E, 0x33);
+    private static readonly SolidColorBrush DarkReadyBgBrush = CreateFrozenBrush(0x19, 0x33, 0x23);
+    private static readonly SolidColorBrush DarkReadyBorderBrush = CreateFrozenBrush(0x2E, 0x6B, 0x42);
+    private static readonly SolidColorBrush DarkReadyTextBrush = CreateFrozenBrush(0x5E, 0xE0, 0x7E);
+    private static readonly SolidColorBrush DarkWarnBgBrush = CreateFrozenBrush(0x3A, 0x2B, 0x16);
+    private static readonly SolidColorBrush DarkWarnBorderBrush = CreateFrozenBrush(0x7A, 0x56, 0x1D);
+    private static readonly SolidColorBrush DarkWarnTextBrush = CreateFrozenBrush(0xFF, 0xB3, 0x40);
+
     private static readonly SolidColorBrush ActiveCandTextBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
-    private static readonly SolidColorBrush InactiveCandTextBrush = CreateFrozenBrush(0xE6, 0xED, 0xF3);
-    private static readonly SolidColorBrush LightInactiveCandTextBrush = CreateFrozenBrush(0x0F, 0x17, 0x2A);
-    private static readonly SolidColorBrush CandIndexBrush = CreateFrozenBrush(0x8B, 0x98, 0xB0);
-    private static readonly SolidColorBrush LightCandIndexBrush = CreateFrozenBrush(0x64, 0x74, 0x8B);
-    private static readonly SolidColorBrush DarkRootBgBrush = CreateFrozenBrushA(0xF2, 0x0B, 0x11, 0x20);
-    private static readonly SolidColorBrush LightRootBgBrush = CreateFrozenBrushA(0xF5, 0xFA, 0xFC, 0xFF);
-    private static readonly SolidColorBrush DarkDraftBgBrush = CreateFrozenBrush(0x26, 0x2D, 0x3B);
-    private static readonly SolidColorBrush LightDraftBgBrush = CreateFrozenBrush(0xEC, 0xF2, 0xF8);
-    private static readonly SolidColorBrush DarkPinyinBrush = CreateFrozenBrush(0x8C, 0xC2, 0xFF);
-    private static readonly SolidColorBrush LightPinyinBrush = CreateFrozenBrush(0x02, 0x84, 0xC7);
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
     {
@@ -50,7 +70,7 @@ public partial class FloatingPreviewWindow : Window
 
     private sealed record CandidatePillSlot(Border Pill, TextBlock IndexText, TextBlock WordText);
 
-    private static readonly Thickness HorizontalPillMargin = new(0, 0, 6, 3);
+    private static readonly Thickness HorizontalPillMargin = new(0, 0, 5, 3);
     private static readonly Thickness VerticalPillMargin = new(0, 0, 0, 4);
     private const int MaxCandidateSlots = 9;
 
@@ -113,9 +133,9 @@ public partial class FloatingPreviewWindow : Window
             int idx = i;
             var indexText = new TextBlock
             {
-                Text = $"{i + 1}.",
+                Text = $"{i + 1}",
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 3, 0)
+                Margin = new Thickness(0, 0, 4, 0)
             };
             var wordText = new TextBlock
             {
@@ -127,8 +147,8 @@ public partial class FloatingPreviewWindow : Window
 
             var pill = new Border
             {
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(7, 3, 7, 3),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 3.5, 8, 3.5),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 Visibility = Visibility.Collapsed,
                 Child = itemPanel
@@ -148,10 +168,37 @@ public partial class FloatingPreviewWindow : Window
     {
         var settings = _settingsAccessor?.Invoke();
         bool isLight = Win32WindowHelper.ShouldUseLightTheme(settings?.FloatingThemeMode);
+
         RootBorder.Background = isLight ? LightRootBgBrush : DarkRootBgBrush;
+        RootBorder.BorderBrush = isLight ? LightRootBorderBrush : DarkRootBorderBrush;
+        RootShadow.Opacity = isLight ? 0.16 : 0.48;
+
         PinyinText.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
-        ChineseDraftBorder.Background = isLight ? LightDraftBgBrush : DarkDraftBgBrush;
-        ChineseDraftText.Foreground = isLight ? LightInactiveCandTextBrush : ActiveCandTextBrush;
+        CompactHintText.Foreground = isLight ? LightTextTertiaryBrush : DarkTextTertiaryBrush;
+        PhaseBadge.Background = isLight ? LightPhaseBadgeBgBrush : DarkPhaseBadgeBgBrush;
+        PhaseText.Foreground = isLight ? LightPhaseBadgeTextBrush : DarkPhaseBadgeTextBrush;
+
+        PrevPageButton.Background = isLight ? LightSubSurfaceBgBrush : DarkSubSurfaceBgBrush;
+        PrevPageButton.Foreground = isLight ? LightTextSecondaryBrush : DarkTextSecondaryBrush;
+        NextPageButton.Background = isLight ? LightSubSurfaceBgBrush : DarkSubSurfaceBgBrush;
+        NextPageButton.Foreground = isLight ? LightTextSecondaryBrush : DarkTextSecondaryBrush;
+
+        ChineseDraftBorder.Background = isLight ? LightSubSurfaceBgBrush : DarkSubSurfaceBgBrush;
+        SourceDraftLabel.Foreground = isLight ? LightTextTertiaryBrush : DarkTextTertiaryBrush;
+        ChineseDraftText.Foreground = isLight ? LightTextPrimaryBrush : DarkTextPrimaryBrush;
+
+        DictionaryHintBorder.Background = isLight ? LightSubSurfaceBgBrush : DarkSubSurfaceBgBrush;
+        DictionaryHintBorder.BorderBrush = isLight ? LightSubBorderBrush : DarkSubBorderBrush;
+        DictionaryHintLabel.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
+        DictionaryHintText.Foreground = isLight ? LightTextPrimaryBrush : DarkTextPrimaryBrush;
+
+        EnglishPreviewText.Foreground = isLight ? LightTextPrimaryBrush : DarkTextPrimaryBrush;
+
+        ConfirmButton.Background = isLight ? LightActiveCandBgBrush : DarkActiveCandBgBrush;
+        CancelButton.Background = isLight ? LightPhaseBadgeBgBrush : DarkPhaseBadgeBgBrush;
+        CancelButton.Foreground = isLight ? LightTextPrimaryBrush : DarkTextPrimaryBrush;
+        StatusText.Foreground = isLight ? LightTextTertiaryBrush : DarkTextTertiaryBrush;
+
         return isLight;
     }
 
@@ -172,8 +219,8 @@ public partial class FloatingPreviewWindow : Window
 
         bool compact = string.IsNullOrWhiteSpace(detail);
         MinWidth = compact ? 0 : 260;
-        RootBorder.Padding = compact ? new Thickness(9, 5, 9, 5) : new Thickness(12, 9, 12, 9);
-        HeaderDock.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 0, 5);
+        RootBorder.Padding = compact ? new Thickness(10, 6, 10, 6) : new Thickness(12, 10, 12, 10);
+        HeaderDock.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 0, 6);
         _toastTimer.Interval = TimeSpan.FromMilliseconds(compact ? 700 : 1100);
 
         PinyinText.Text = title;
@@ -222,8 +269,8 @@ public partial class FloatingPreviewWindow : Window
         _showingModeToast = false;
         _toastTimer.Stop();
         MinWidth = 260;
-        RootBorder.Padding = new Thickness(12, 9, 12, 9);
-        HeaderDock.Margin = new Thickness(0, 0, 0, 5);
+        RootBorder.Padding = new Thickness(12, 10, 12, 10);
+        HeaderDock.Margin = new Thickness(0, 0, 0, 6);
 
         PinyinText.Text = string.IsNullOrEmpty(snap.PinyinBuffer)
             ? "TransIME"
@@ -249,9 +296,10 @@ public partial class FloatingPreviewWindow : Window
         {
             CandidatesRow.Visibility = Visibility.Visible;
             var pillMargin = verticalLayout ? VerticalPillMargin : HorizontalPillMargin;
-            var inactiveBg = isLight ? LightInactiveCandBgBrush : InactiveCandBgBrush;
-            var inactiveText = isLight ? LightInactiveCandTextBrush : InactiveCandTextBrush;
-            var inactiveIdx = isLight ? LightCandIndexBrush : CandIndexBrush;
+            var activeBg = isLight ? LightActiveCandBgBrush : DarkActiveCandBgBrush;
+            var inactiveBg = isLight ? LightInactiveCandBgBrush : DarkInactiveCandBgBrush;
+            var inactiveText = isLight ? LightTextPrimaryBrush : DarkTextPrimaryBrush;
+            var inactiveIdx = isLight ? LightTextTertiaryBrush : DarkTextTertiaryBrush;
 
             for (int i = 0; i < MaxCandidateSlots; i++)
             {
@@ -267,7 +315,7 @@ public partial class FloatingPreviewWindow : Window
                     slot.WordText.FontSize = candFontSize;
                     slot.WordText.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
 
-                    slot.Pill.Background = isSelected ? ActiveCandBgBrush : inactiveBg;
+                    slot.Pill.Background = isSelected ? activeBg : inactiveBg;
                     slot.Pill.Margin = pillMargin;
                     slot.Pill.Visibility = Visibility.Visible;
                 }
@@ -314,19 +362,19 @@ public partial class FloatingPreviewWindow : Window
             EnglishPreviewText.Text = snap.EnglishPreview;
             if (snap.Phase == SessionPhase.ContextInvalidated)
             {
-                EnglishPreviewBorder.Background = WarnBgBrush;
-                EnglishPreviewBorder.BorderBrush = WarnBorderBrush;
+                EnglishPreviewBorder.Background = isLight ? LightWarnBgBrush : DarkWarnBgBrush;
+                EnglishPreviewBorder.BorderBrush = isLight ? LightWarnBorderBrush : DarkWarnBorderBrush;
                 EnglishLabel.Text = "窗口/光标已变更（已拦截自动上屏 · 按 空格/Enter 重新绑定）";
-                EnglishLabel.Foreground = WarnTextBrush;
+                EnglishLabel.Foreground = isLight ? LightWarnTextBrush : DarkWarnTextBrush;
             }
             else
             {
-                EnglishPreviewBorder.Background = ReadyBgBrush;
-                EnglishPreviewBorder.BorderBrush = ReadyBorderBrush;
+                EnglishPreviewBorder.Background = isLight ? LightReadyBgBrush : DarkReadyBgBrush;
+                EnglishPreviewBorder.BorderBrush = isLight ? LightReadyBorderBrush : DarkReadyBorderBrush;
                 EnglishLabel.Text = isEnToZh
                     ? "中文译文预览（按 空格 确认上屏 · Tab 重译）"
                     : "英文预览（按 空格 确认上屏 · Tab 重译）";
-                EnglishLabel.Foreground = ReadyTextBrush;
+                EnglishLabel.Foreground = isLight ? LightReadyTextBrush : DarkReadyTextBrush;
             }
         }
 

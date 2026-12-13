@@ -45,7 +45,7 @@ public sealed class AppSettings
     public bool VerticalCandidateLayout { get; set; } = false;   // Horizontal vs. Vertical candidate bar
     public int CandidateFontSize { get; set; } = 14;             // Candidate bar font size (12..20)
     public int CandidatePageSize { get; set; } = 5;              // Candidates per page (5..9)
-    public string FloatingThemeMode { get; set; } = "Dark";      // "Dark", "Light", "Auto" (follow Windows theme)
+    public string FloatingThemeMode { get; set; } = "Light";     // "Light" (default), "Dark", "Auto" (follow Windows theme)
     public TranslationTone Tone { get; set; } = TranslationTone.Standard;
     public string GlossaryText { get; set; } = string.Empty;
     public bool EnableOfflineWarmup { get; set; } = true;
@@ -57,6 +57,7 @@ public sealed class AppSettings
     public bool AutoSpeakSelectionWord { get; set; } = false;
     public bool EnableClipboardFallback { get; set; } = true;
     public bool EnableUpdateMirror { get; set; } = false;
+    public string SkippedUpdateTag { get; set; } = string.Empty;
 }
 
 public sealed class SettingsStore
