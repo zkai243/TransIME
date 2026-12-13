@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using TransIme.Core.Config;
 using TransIme.Core.History;
@@ -262,8 +263,15 @@ public partial class SelectionPopupWindow : Window
 
         if (!IsVisible)
         {
+            RootBorder.BeginAnimation(OpacityProperty, null);
+            RootBorder.Opacity = 0;
             Show();
             ApplyNoActivate();
+            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(95))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            RootBorder.BeginAnimation(OpacityProperty, fade);
         }
         PopupVisibilityChanged?.Invoke(true, canReplace);
         Win32WindowHelper.PositionNearCaret(this, anchorX, anchorY, 18);

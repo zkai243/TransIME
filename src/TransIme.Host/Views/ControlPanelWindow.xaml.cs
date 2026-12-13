@@ -33,8 +33,16 @@ public partial class ControlPanelWindow : Window
     private readonly TranslationHistoryStore _historyStore;
     private readonly AppSettings _settings;
     private const int MaxUiLogLines = 500;
+    private static readonly HttpClient SharedHttpClient = CreateSharedHttpClient();
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
     private static readonly string CurrentAppVersion = ResolveCurrentAppVersion();
+
+    private static HttpClient CreateSharedHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("TransIME-Updater/1.0");
+        return client;
+    }
     private string _latestReleaseUrl = "https://github.com/zkai243/TransIME/releases";
     private string _latestTag = string.Empty;
     private string? _latestInstallerUrl;
@@ -78,6 +86,9 @@ public partial class ControlPanelWindow : Window
         _historyStore = historyStore;
         _settings = settings;
         SourceInitialized += (_, _) => ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
+        SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+        NavTabs.DataContext = $"{CurrentAppVersion} · 开源版";
         _historyStore.HistoryChanged += () => Dispatcher.BeginInvoke(RefreshHistoryList);
 
         InitHotkeySelectors();
@@ -286,8 +297,8 @@ public partial class ControlPanelWindow : Window
         CloudTestResultText.Text = "正在检测本机 Ollama 服务 (http://127.0.0.1:11434)…";
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2.5) };
-            string json = await http.GetStringAsync("http://127.0.0.1:11434/api/tags");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2.5));
+            string json = await SharedHttpClient.GetStringAsync("http://127.0.0.1:11434/api/tags", cts.Token);
             using var doc = JsonDocument.Parse(json);
 
             var models = new List<string>();
@@ -498,18 +509,109 @@ public partial class ControlPanelWindow : Window
         }
     }
 
+    private void OnSystemUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General) return;
+        if (!string.Equals(_settings.FloatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase)) return;
+
+        Win32WindowHelper.InvalidateSystemThemeCache();
+        _ = Dispatcher.BeginInvoke(() => ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this));
+    }
+
+    private sealed record ReleaseLookupInfo(
+        string Tag,
+        string Name,
+        string Body,
+        string HtmlUrl,
+        string? InstallerUrl,
+        string? InstallerName,
+        long InstallerSize);
+
+    private async Task<ReleaseLookupInfo?> FetchLatestReleaseInfoAsync()
+    {
+        // 1. Primary: GitHub Releases API
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            string json = await SharedHttpClient.GetStringAsync("https://api.github.com/repos/zkai243/TransIME/releases/latest", cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            string latestTag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
+            if (!string.IsNullOrWhiteSpace(latestTag))
+            {
+                string releaseName = doc.RootElement.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? "") : "";
+                string releaseBody = doc.RootElement.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
+                string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? _latestReleaseUrl) : _latestReleaseUrl;
+                string? installerUrl = null;
+                string? installerName = null;
+                long installerSize = 0;
+
+                if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assetsProp.EnumerateArray())
+                    {
+                        string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? "") : "";
+                        if (name.StartsWith("TransIME-Setup-", StringComparison.OrdinalIgnoreCase) &&
+                            name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                            asset.TryGetProperty("browser_download_url", out var dlUrlProp))
+                        {
+                            installerUrl = dlUrlProp.GetString();
+                            installerName = name;
+                            installerSize = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long bytes) ? bytes : 0;
+                            break;
+                        }
+                    }
+                }
+
+                return new ReleaseLookupInfo(latestTag, releaseName, releaseBody, htmlUrl, installerUrl, installerName, installerSize);
+            }
+        }
+        catch { }
+
+        // 2. Fallback (rate-limited or China network without proxy): fetch CHANGELOG.md via ghfast.top mirror
+        string[] changelogUrls =
+        [
+            "https://ghfast.top/https://raw.githubusercontent.com/zkai243/TransIME/main/CHANGELOG.md",
+            "https://raw.githubusercontent.com/zkai243/TransIME/main/CHANGELOG.md"
+        ];
+        foreach (string url in changelogUrls)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                string md = await SharedHttpClient.GetStringAsync(url, cts.Token);
+                var match = System.Text.RegularExpressions.Regex.Match(
+                    md,
+                    @"(?ms)^## \[(v\d+\.\d+\.\d+[^\]]*)\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)");
+                if (match.Success)
+                {
+                    string tag = match.Groups[1].Value.Trim();
+                    string body = match.Groups[2].Value.Trim();
+                    string installerName = $"TransIME-Setup-{tag}-win-x64.exe";
+                    string installerUrl = $"https://github.com/zkai243/TransIME/releases/download/{tag}/{installerName}";
+                    string htmlUrl = $"https://github.com/zkai243/TransIME/releases/tag/{tag}";
+                    return new ReleaseLookupInfo(tag, $"TransIME {tag}", body, htmlUrl, installerUrl, installerName, 0);
+                }
+            }
+            catch { }
+        }
+
+        return null;
+    }
+
     private async Task CheckForUpdatesAsync(bool silent)
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"TransIME-Updater/{CurrentAppVersion.TrimStart('v', 'V')}");
-            string json = await http.GetStringAsync("https://api.github.com/repos/zkai243/TransIME/releases/latest");
-            using var doc = JsonDocument.Parse(json);
-            string latestTag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? (tagProp.GetString() ?? "") : "";
-            string releaseName = doc.RootElement.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? "") : "";
-            string releaseBody = doc.RootElement.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
-            string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp) ? (urlProp.GetString() ?? _latestReleaseUrl) : _latestReleaseUrl;
+            var info = await FetchLatestReleaseInfoAsync();
+            if (info == null)
+            {
+                throw new HttpRequestException("Unable to reach GitHub releases or mirror.");
+            }
+
+            string latestTag = info.Tag;
+            string releaseName = info.Name;
+            string releaseBody = info.Body;
+            string htmlUrl = info.HtmlUrl;
 
             if (!string.IsNullOrWhiteSpace(latestTag) &&
                 !string.Equals(latestTag, CurrentAppVersion, StringComparison.OrdinalIgnoreCase) &&
@@ -526,26 +628,9 @@ public partial class ControlPanelWindow : Window
 
                 _latestReleaseUrl = htmlUrl;
                 _latestTag = latestTag;
-                _latestInstallerUrl = null;
-                _latestInstallerName = null;
-                _latestInstallerSize = 0;
-
-                if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var asset in assetsProp.EnumerateArray())
-                    {
-                        string name = asset.TryGetProperty("name", out var n) ? (n.GetString() ?? "") : "";
-                        if (name.StartsWith("TransIME-Setup-", StringComparison.OrdinalIgnoreCase) &&
-                            name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                            asset.TryGetProperty("browser_download_url", out var dlUrlProp))
-                        {
-                            _latestInstallerUrl = dlUrlProp.GetString();
-                            _latestInstallerName = name;
-                            _latestInstallerSize = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long bytes) ? bytes : 0;
-                            break;
-                        }
-                    }
-                }
+                _latestInstallerUrl = info.InstallerUrl;
+                _latestInstallerName = info.InstallerName;
+                _latestInstallerSize = info.InstallerSize;
 
                 DownloadUpdateButton.Content = _latestInstallerUrl != null ? "立即更新" : "前往下载";
                 DownloadUpdateButton.Visibility = Visibility.Visible;

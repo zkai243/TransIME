@@ -12,16 +12,19 @@ namespace TransIme.Core.Translation;
 /// </summary>
 public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposable
 {
+    private const long IdleShutdownMs = 15 * 60 * 1000; // Reclaim RAM after 15 min idle
     private readonly string _workerScriptPath;
     private readonly string _modelsRootDir;
     private readonly string _appBaseDir;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
+    private readonly Timer _idleTimer;
 
     private Process? _workerProcess;
     private StreamWriter? _stdin;
     private StreamReader? _stdout;
     private Task<string?>? _pendingReadTask;
     private IntPtr _jobHandle;
+    private long _lastUsedTick;
     private string _lastStderrLine = string.Empty;
     private bool _disposed;
 
@@ -37,6 +40,29 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
         _appBaseDir = baseDirectory ?? AppContext.BaseDirectory;
         _workerScriptPath = Path.Combine(_appBaseDir, "nmt", "nmt_worker.py");
         _modelsRootDir = Path.Combine(_appBaseDir, "nmt-models");
+        _idleTimer = new Timer(_ => TryReclaimIdleWorker(), null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(2));
+    }
+
+    private void TryReclaimIdleWorker()
+    {
+        if (_disposed || _workerProcess == null) return;
+        long lastTick = Interlocked.Read(ref _lastUsedTick);
+        if (lastTick == 0 || (Environment.TickCount64 - lastTick) < IdleShutdownMs) return;
+
+        if (!_ioLock.Wait(0)) return;
+        try
+        {
+            if (!_disposed && _workerProcess != null &&
+                (Environment.TickCount64 - Interlocked.Read(ref _lastUsedTick)) >= IdleShutdownMs)
+            {
+                RestartWorker();
+            }
+        }
+        catch { }
+        finally
+        {
+            _ioLock.Release();
+        }
     }
 
     /// <summary>
@@ -70,6 +96,7 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
         await _ioLock.WaitAsync(cancellationToken);
         try
         {
+            Interlocked.Exchange(ref _lastUsedTick, Environment.TickCount64);
             EnsureWorkerStarted();
 
             string dir = request.Direction == TranslationDirection.EnToZh ? "en2zh" : "zh2en";
@@ -305,6 +332,7 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
     {
         if (_disposed) return;
         _disposed = true;
+        try { _idleTimer.Dispose(); } catch { }
         RestartWorker();
         if (_jobHandle != IntPtr.Zero)
         {

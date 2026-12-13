@@ -30,3 +30,11 @@ public interface ITranslationProvider
     string ProviderName { get; }
     Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken);
 }
+
+public interface IStreamingTranslationProvider : ITranslationProvider
+{
+    Task<TranslationResult> TranslateStreamingAsync(
+        TranslationRequest request,
+        Action<string>? onPartialText,
+        CancellationToken cancellationToken);
+}

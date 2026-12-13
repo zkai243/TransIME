@@ -1899,7 +1899,17 @@ public sealed class InputSessionStateMachine : IDisposable
             TranslationResult result;
             try
             {
-                result = await _translator.TranslateAsync(request, cts.Token);
+                if (_translator is IStreamingTranslationProvider streaming)
+                {
+                    result = await streaming.TranslateStreamingAsync(
+                        request,
+                        partial => OnTranslationPartial(reqId, partial),
+                        cts.Token);
+                }
+                else
+                {
+                    result = await _translator.TranslateAsync(request, cts.Token);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -1912,6 +1922,25 @@ public sealed class InputSessionStateMachine : IDisposable
 
             OnTranslationCompleted(result, request.ContextVersion, boundHwndSnapshot);
         });
+    }
+
+    private void OnTranslationPartial(long requestId, string partialText)
+    {
+        bool shouldNotify = false;
+        lock (_sync)
+        {
+            if (requestId == _activeRequestId &&
+                _phase == SessionPhase.Translating &&
+                !string.IsNullOrWhiteSpace(partialText))
+            {
+                _englishPreview = partialText;
+                shouldNotify = true;
+            }
+        }
+        if (shouldNotify)
+        {
+            NotifySnapshot();
+        }
     }
 
     private void OnTranslationCompleted(TranslationResult result, long requestContextVersion, ulong requestHwnd)

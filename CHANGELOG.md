@@ -4,6 +4,16 @@
 
 ---
 
+## [v1.0.9] - 2026-12-13
+
+### ✨ 视觉统一、流式翻译与性能升级 (UI, Streaming & Performance)
+- **全新 Apple 风格应用图标 & 托盘动态图标**：重制 `transime-icon.svg`、`transime-icon-512.png` 与多分辨率 `transime.ico`（Apple 蓝渐变圆角矩形 + 磨砂玻璃「文 / A」双卡片）；系统托盘模式指示图标同步升级为 Apple 圆角语义色块（`中` / `EN` / `译` / `草` / `繁`）。
+- **云端大模型 SSE 流式实时预览**：使用 OpenAI 兼容大模型（DeepSeek / 通义千问 / OpenAI / Gemini / Ollama）时自动启用 `stream: true`，译文逐词实时呈现在悬浮窗中（自动抑制未闭合 `<think>` 思考过程），非流式接口自动无缝回退。
+- **输入法悬浮窗与主体 Apple 风格完全统一**：悬浮候选窗与划词弹窗新增 85–95ms 顺滑淡入动画、流式生成浅蓝预览态与语义胶囊徽章；「跟随系统」主题新增 Windows `UserPreferenceChanged` 实时监听，系统切换深/浅色立即热刷新。
+- **检查更新国内镜像兜底 & 离线 NMT 闲置内存回收**：GitHub API 超时或限流时自动回退至 `ghfast.top` 镜像拉取最新版本与更新日志；本地离线 NMT 连续闲置 15 分钟自动释放 Python worker 内存，下次使用无感恢复。
+
+---
+
 ## [v1.0.8] - 2026-12-13
 
 ### ✨ 界面焕新与更新体验升级 (UI & Updater)

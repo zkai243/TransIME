@@ -13,7 +13,7 @@ namespace TransIme.Core.Translation;
 /// Enforces translation-only output, timeout, transient retry, rate-limit (429) guidance,
 /// and strict cancellation propagation.
 /// </summary>
-public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, IDisposable
+public sealed class OpenAiCompatibleTranslationProvider : IStreamingTranslationProvider, IDisposable
 {
     private const string SystemPromptZhToEn =
         "You are a professional Chinese-to-English translator. " +
@@ -45,8 +45,16 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
         _httpClient = httpClient ?? new HttpClient();
     }
 
-    public async Task<TranslationResult> TranslateAsync(
+    public Task<TranslationResult> TranslateAsync(
         TranslationRequest request,
+        CancellationToken cancellationToken)
+    {
+        return TranslateStreamingAsync(request, onPartialText: null, cancellationToken);
+    }
+
+    public async Task<TranslationResult> TranslateStreamingAsync(
+        TranslationRequest request,
+        Action<string>? onPartialText,
         CancellationToken cancellationToken)
     {
         var settings = _settingsAccessor();
@@ -68,6 +76,7 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
 
         int timeoutSec = Math.Clamp(settings.TimeoutSeconds, 3, 60);
         int maxRetries = Math.Clamp(settings.MaxRetries, 0, 3);
+        bool useStream = onPartialText != null;
 
         string systemPrompt = BuildSystemPrompt(request.Direction, settings);
 
@@ -75,6 +84,7 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
         {
             model = settings.ModelName,
             temperature = 0.2,
+            stream = useStream,
             messages = new[]
             {
                 new { role = "system", content = systemPrompt },
@@ -103,11 +113,30 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
 
             try
             {
-                using var resp = await _httpClient.SendAsync(httpReq, timeoutCts.Token);
-                string body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+                var completionOption = useStream
+                    ? HttpCompletionOption.ResponseHeadersRead
+                    : HttpCompletionOption.ResponseContentRead;
+                using var resp = await _httpClient.SendAsync(httpReq, completionOption, timeoutCts.Token);
 
                 if (resp.IsSuccessStatusCode)
                 {
+                    string mediaType = resp.Content.Headers.ContentType?.MediaType ?? string.Empty;
+                    if (useStream && mediaType.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string streamed = await ReadSseStreamAsync(resp, onPartialText!, timeoutCts.Token);
+                        string cleanedStream = GlossaryHelper.CleanLlmOutput(streamed);
+                        if (!string.IsNullOrWhiteSpace(cleanedStream))
+                        {
+                            return new TranslationResult(request.RequestId, true, cleanedStream);
+                        }
+                        return new TranslationResult(
+                            request.RequestId,
+                            false,
+                            string.Empty,
+                            "云端返回内容为空，请重试（草稿已保留）");
+                    }
+
+                    string body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
                     string? translated = ExtractAssistantContent(body);
                     string cleaned = GlossaryHelper.CleanLlmOutput(translated ?? string.Empty);
                     if (!string.IsNullOrWhiteSpace(cleaned))
@@ -211,6 +240,74 @@ public sealed class OpenAiCompatibleTranslationProvider : ITranslationProvider, 
         }
 
         return sb.ToString();
+    }
+
+    private static async Task<string> ReadSseStreamAsync(
+        HttpResponseMessage resp,
+        Action<string> onPartialText,
+        CancellationToken cancellationToken)
+    {
+        var sb = new StringBuilder();
+        long lastEmitTick = 0;
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            string? line = await reader.ReadLineAsync(cancellationToken);
+            if (line == null) break;
+            if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+
+            string data = line[5..].Trim();
+            if (string.IsNullOrEmpty(data)) continue;
+            if (string.Equals(data, "[DONE]", StringComparison.Ordinal)) break;
+
+            string? delta = ExtractDeltaContent(data);
+            if (string.IsNullOrEmpty(delta)) continue;
+
+            sb.Append(delta);
+            long now = Environment.TickCount64;
+            if (now - lastEmitTick >= 40)
+            {
+                lastEmitTick = now;
+                string rawSoFar = sb.ToString();
+                // Suppress partial preview while inside an unclosed <think> reasoning block
+                int openThink = rawSoFar.LastIndexOf("<think>", StringComparison.OrdinalIgnoreCase);
+                int closeThink = rawSoFar.LastIndexOf("</think>", StringComparison.OrdinalIgnoreCase);
+                if (openThink >= 0 && closeThink < openThink) continue;
+
+                string cleaned = GlossaryHelper.CleanLlmOutput(rawSoFar);
+                if (!string.IsNullOrWhiteSpace(cleaned))
+                {
+                    onPartialText(cleaned);
+                }
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string? ExtractDeltaContent(string chunkJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(chunkJson);
+            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
+                choices.ValueKind == JsonValueKind.Array &&
+                choices.GetArrayLength() > 0)
+            {
+                var first = choices[0];
+                if (first.TryGetProperty("delta", out var delta) &&
+                    delta.TryGetProperty("content", out var content) &&
+                    content.ValueKind == JsonValueKind.String)
+                {
+                    return content.GetString();
+                }
+            }
+        }
+        catch { }
+        return null;
     }
 
     private static string? ExtractAssistantContent(string responseJson)

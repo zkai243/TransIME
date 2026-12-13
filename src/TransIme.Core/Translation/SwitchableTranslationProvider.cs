@@ -7,7 +7,7 @@ namespace TransIme.Core.Translation;
 /// OpenAI-Compatible API, or Phase 1 Mock based on live AppSettings, with a bounded
 /// in-memory LRU cache (256 entries) for instant 0 ms repeated lookups.
 /// </summary>
-public sealed class SwitchableTranslationProvider : ITranslationProvider
+public sealed class SwitchableTranslationProvider : IStreamingTranslationProvider
 {
     private const int MaxCacheEntries = 256;
     private readonly object _cacheLock = new();
@@ -42,7 +42,15 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
         _ => _mockProvider.ProviderName
     };
 
-    public async Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
+    public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
+    {
+        return TranslateStreamingAsync(request, onPartialText: null, cancellationToken);
+    }
+
+    public async Task<TranslationResult> TranslateStreamingAsync(
+        TranslationRequest request,
+        Action<string>? onPartialText,
+        CancellationToken cancellationToken)
     {
         var settings = _settingsAccessor();
         string endpointTag = settings.Backend switch
@@ -73,7 +81,7 @@ public sealed class SwitchableTranslationProvider : ITranslationProvider
         {
             TranslationBackendKind.LocalNmt => await _localNmtProvider.TranslateAsync(effectiveReq, cancellationToken),
             TranslationBackendKind.AzureTranslator => await _azureProvider.TranslateAsync(effectiveReq, cancellationToken),
-            TranslationBackendKind.OpenAiCompatible => await _openAiProvider.TranslateAsync(effectiveReq, cancellationToken),
+            TranslationBackendKind.OpenAiCompatible => await _openAiProvider.TranslateStreamingAsync(effectiveReq, onPartialText, cancellationToken),
             _ => await _mockProvider.TranslateAsync(effectiveReq, cancellationToken)
         };
 

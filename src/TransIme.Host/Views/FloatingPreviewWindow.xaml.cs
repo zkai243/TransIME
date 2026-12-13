@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using TransIme.Core.Config;
 using TransIme.Core.StateMachine;
@@ -31,6 +32,10 @@ public partial class FloatingPreviewWindow : Window
     private static readonly SolidColorBrush LightWarnBgBrush = CreateFrozenBrush(0xFF, 0xF4, 0xE5);
     private static readonly SolidColorBrush LightWarnBorderBrush = CreateFrozenBrush(0xFF, 0xCC, 0x80);
     private static readonly SolidColorBrush LightWarnTextBrush = CreateFrozenBrush(0xB2, 0x5E, 0x00);
+    private static readonly SolidColorBrush LightStreamBgBrush = CreateFrozenBrush(0xED, 0xF4, 0xFF);
+    private static readonly SolidColorBrush LightStreamBorderBrush = CreateFrozenBrush(0xB8, 0xD7, 0xFF);
+    private static readonly SolidColorBrush LightErrorBadgeBgBrush = CreateFrozenBrush(0xFF, 0xF0, 0xEF);
+    private static readonly SolidColorBrush LightErrorBadgeTextBrush = CreateFrozenBrush(0xFF, 0x3B, 0x30);
 
     // Dark theme Apple brushes
     private static readonly SolidColorBrush DarkRootBgBrush = CreateFrozenBrushA(0xF2, 0x22, 0x22, 0x26);
@@ -51,6 +56,10 @@ public partial class FloatingPreviewWindow : Window
     private static readonly SolidColorBrush DarkWarnBgBrush = CreateFrozenBrush(0x3A, 0x2B, 0x16);
     private static readonly SolidColorBrush DarkWarnBorderBrush = CreateFrozenBrush(0x7A, 0x56, 0x1D);
     private static readonly SolidColorBrush DarkWarnTextBrush = CreateFrozenBrush(0xFF, 0xB3, 0x40);
+    private static readonly SolidColorBrush DarkStreamBgBrush = CreateFrozenBrush(0x1A, 0x2E, 0x47);
+    private static readonly SolidColorBrush DarkStreamBorderBrush = CreateFrozenBrush(0x2A, 0x4D, 0x78);
+    private static readonly SolidColorBrush DarkErrorBadgeBgBrush = CreateFrozenBrush(0x3D, 0x20, 0x20);
+    private static readonly SolidColorBrush DarkErrorBadgeTextBrush = CreateFrozenBrush(0xFF, 0x45, 0x3A);
 
     private static readonly SolidColorBrush ActiveCandTextBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
 
@@ -243,7 +252,7 @@ public partial class FloatingPreviewWindow : Window
 
         if (!IsVisible)
         {
-            Show();
+            ShowWithFadeIn();
             if (!_nonActivatingApplied)
             {
                 Win32WindowHelper.MakeNonActivating(this);
@@ -353,14 +362,32 @@ public partial class FloatingPreviewWindow : Window
             _ => snap.Phase.ToString()
         };
 
-        bool showEnglish = snap.Phase is SessionPhase.PreviewReady or SessionPhase.ContextInvalidated
+        if (snap.Phase == SessionPhase.Error)
+        {
+            PhaseBadge.Background = isLight ? LightErrorBadgeBgBrush : DarkErrorBadgeBgBrush;
+            PhaseText.Foreground = isLight ? LightErrorBadgeTextBrush : DarkErrorBadgeTextBrush;
+        }
+        else if (snap.Phase is SessionPhase.Translating or SessionPhase.PreviewReady)
+        {
+            PhaseBadge.Background = isLight ? LightStreamBgBrush : DarkStreamBgBrush;
+            PhaseText.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
+        }
+
+        bool showEnglish = snap.Phase is SessionPhase.PreviewReady or SessionPhase.ContextInvalidated or SessionPhase.Translating
             && !string.IsNullOrEmpty(snap.EnglishPreview);
 
         EnglishPreviewBorder.Visibility = showEnglish ? Visibility.Visible : Visibility.Collapsed;
         if (showEnglish)
         {
             EnglishPreviewText.Text = snap.EnglishPreview;
-            if (snap.Phase == SessionPhase.ContextInvalidated)
+            if (snap.Phase == SessionPhase.Translating)
+            {
+                EnglishPreviewBorder.Background = isLight ? LightStreamBgBrush : DarkStreamBgBrush;
+                EnglishPreviewBorder.BorderBrush = isLight ? LightStreamBorderBrush : DarkStreamBorderBrush;
+                EnglishLabel.Text = isEnToZh ? "正在实时生成中文译文…" : "正在实时生成英文译文…";
+                EnglishLabel.Foreground = isLight ? LightPinyinBrush : DarkPinyinBrush;
+            }
+            else if (snap.Phase == SessionPhase.ContextInvalidated)
             {
                 EnglishPreviewBorder.Background = isLight ? LightWarnBgBrush : DarkWarnBgBrush;
                 EnglishPreviewBorder.BorderBrush = isLight ? LightWarnBorderBrush : DarkWarnBorderBrush;
@@ -393,7 +420,7 @@ public partial class FloatingPreviewWindow : Window
 
         if (!IsVisible)
         {
-            Show();
+            ShowWithFadeIn();
             if (!_nonActivatingApplied)
             {
                 Win32WindowHelper.MakeNonActivating(this);
@@ -405,6 +432,18 @@ public partial class FloatingPreviewWindow : Window
         _lastCaretY = snap.CaretY;
         _lastCaretH = snap.CaretHeight;
         Win32WindowHelper.PositionNearCaret(this, snap.CaretX, snap.CaretY, snap.CaretHeight);
+    }
+
+    private void ShowWithFadeIn()
+    {
+        RootBorder.BeginAnimation(OpacityProperty, null);
+        RootBorder.Opacity = 0;
+        Show();
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(85))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        RootBorder.BeginAnimation(OpacityProperty, fade);
     }
 
     private void CodeCaseButton_Click(object sender, RoutedEventArgs e)

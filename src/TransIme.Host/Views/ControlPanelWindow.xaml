@@ -536,10 +536,8 @@
                                     BorderThickness="0,0,1,0">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,20,16,22">
-                                        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentBrush}">
-                                            <Image Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"
-                                                   Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
-                                        </Border>
+                                        <Image Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"
+                                               Source="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
                                         <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
                                             <TextBlock Text="TransIME" FontSize="16.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                             <TextBlock Text="双向翻译输入法" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,1,0,0"/>
@@ -551,7 +549,8 @@
                                                 <Ellipse Width="7.5" Height="7.5" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"/>
                                                 <TextBlock Text="本地神经引擎待命" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,0,0,0"/>
                                             </StackPanel>
-                                            <TextBlock Text="v1.0.8 · 开源版" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="0,4,0,0"/>
+                                            <TextBlock Text="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}, FallbackValue='v1.0.8 · 开源版'}"
+                                                       FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </Border>
                                     <StackPanel IsItemsHost="True"/>

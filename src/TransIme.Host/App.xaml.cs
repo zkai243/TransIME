@@ -431,31 +431,31 @@ public partial class App : System.Windows.Application
         if (_stateMachine.IsEnglishDirectMode)
         {
             label = "EN";
-            accent = Color.FromArgb(255, 52, 211, 153); // Emerald
+            accent = Color.FromArgb(255, 52, 199, 89); // Apple Green
             tooltip = "TransIME · 英文直出模式（Shift 切回中文）";
         }
         else if (_stateMachine.IsEnToZhInputMode)
         {
             label = "译";
-            accent = Color.FromArgb(255, 167, 139, 250); // Cyber Violet
+            accent = Color.FromArgb(255, 88, 86, 214); // Apple Indigo
             tooltip = "TransIME · 英译中模式（Ctrl+Shift+Q 退出）";
         }
         else if (_stateMachine.IsPersistentDraftMode)
         {
             label = "草";
-            accent = Color.FromArgb(255, 251, 191, 36); // Amber
+            accent = Color.FromArgb(255, 255, 149, 0); // Apple Orange
             tooltip = "TransIME · 整句中译英草稿模式（Ctrl+Shift+E 退出）";
         }
         else if (_stateMachine.IsTraditionalChinese)
         {
             label = "繁";
-            accent = Color.FromArgb(255, 56, 189, 248); // Sky Cyan
+            accent = Color.FromArgb(255, 48, 176, 199); // Apple Teal
             tooltip = "TransIME · 繁体中文模式（Ctrl+Shift+F 切回简体）";
         }
         else
         {
             label = "中";
-            accent = Color.FromArgb(255, 0, 229, 255); // Neon Cyan
+            accent = Color.FromArgb(255, 0, 122, 255); // Apple System Blue
             tooltip = "TransIME · 默认中文模式（Tab 译英 · Ctrl+Shift+D 划词）";
         }
 
@@ -473,14 +473,13 @@ public partial class App : System.Windows.Application
                     g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                     g.Clear(Color.Transparent);
 
-                    using var bgBrush = new SolidBrush(Color.FromArgb(255, 10, 18, 36));
-                    using var borderPen = new Pen(accent, 2.2f);
-                    g.FillRectangle(bgBrush, 2, 2, 28, 28);
-                    g.DrawRectangle(borderPen, 2, 2, 27, 27);
+                    using var roundedPath = CreateRoundedRectPath(new RectangleF(1.5f, 1.5f, 29f, 29f), 8f);
+                    using var bgBrush = new SolidBrush(accent);
+                    g.FillPath(bgBrush, roundedPath);
 
-                    float fontSize = label.Length > 1 ? 13.5f : 18.5f;
+                    float fontSize = label.Length > 1 ? 14f : 18.5f;
                     using var font = new Font("Microsoft YaHei UI", fontSize, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-                    using var textBrush = new SolidBrush(accent);
+                    using var textBrush = new SolidBrush(Color.White);
                     using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                     g.DrawString(label, font, textBrush, new RectangleF(0, 1, 32, 32), sf);
                 }
@@ -505,6 +504,18 @@ public partial class App : System.Windows.Application
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
+
+    private static GraphicsPath CreateRoundedRectPath(RectangleF bounds, float radius)
+    {
+        float d = radius * 2f;
+        var path = new GraphicsPath();
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
 
     private static void ApplyWindowIcon(Window window)
     {

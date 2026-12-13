@@ -164,6 +164,11 @@ public static class Win32WindowHelper
     private static long _lastThemeCheckTick;
     private static bool _cachedSystemLightTheme;
 
+    public static void InvalidateSystemThemeCache()
+    {
+        _lastThemeCheckTick = 0;
+    }
+
     public static bool ShouldUseLightTheme(string? floatingThemeMode)
     {
         if (string.Equals(floatingThemeMode, "Dark", StringComparison.OrdinalIgnoreCase)) return false;

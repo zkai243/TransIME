@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🎉 最新版 `v1.0.7` 已发布！**
-> - **软件内自动更新 & 国内镜像加速**：支持在控制面板直接流式下载安装包并静默覆盖升级（可选 `ghfast.top` 国内镜像加速，失败可一键回退网页下载）。
-> - **主流中文输入法细节对齐**：彻底修复 Rime 候选词翻页、`[`/`]` 以词定字、可选 `,`/`.` 翻页与竖排 `←`/`→` 翻页，并精简 `Shift` 极简胶囊提示。
-> - **更省心的日常管理**：托盘一键切换竖排候选/暂停划词快捷键、自造词库纳入一键备份/恢复、缺失 VC++ 运行库友好诊断。
+> **🎉 最新版 `v1.0.9` 已发布！**
+> - **全新 Apple 风格 UI & 图标重制**：控制台、输入法悬浮候选窗、划词弹窗、应用图标与托盘动态图标全面升级为 macOS / iOS 设计语言，默认浅色并支持「浅色 / 深色 / 跟随系统」实时热切换，保留原生 Windows 右上角窗口按钮。
+> - **云端大模型 SSE 流式实时预览**：OpenAI 兼容接口（DeepSeek / 通义千问 / OpenAI / Gemini / Ollama）支持边生成边刷新悬浮窗译文；离线 NMT 新增 15 分钟闲置自动释放内存。
+> - **更完善的软件内更新体验**：发现新版本自动展示更新日志，普通更新可自由选择「立即更新 / 暂不更新 / 跳过此版本」（重大 Bug 修复自动强提醒），并支持 `ghfast.top` 国内镜像检查与下载兜底。
 > - 👉 查看完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@
 
 | 安装方式 | 文件名 | 说明 |
 | :--- | :--- | :--- |
-| **一键安装程序（推荐）** | `TransIME-Setup-v1.0.7-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、默认勾选开机自启并保留用户配置无缝覆盖升级 |
-| **绿色便携版** | `TransIME-v1.0.7-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
+| **一键安装程序（推荐）** | `TransIME-Setup-v1.0.9-win-x64.exe` | 自动注册系统 TSF 输入法、安装桌面快捷方式、默认勾选开机自启并保留用户配置无缝覆盖升级 |
+| **绿色便携版** | `TransIME-v1.0.9-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
 
 安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
 
@@ -84,7 +84,7 @@
       <ul>
         <li><strong>纯本地离线双向 NMT</strong>：内置 CTranslate2 int8 量化模型，免联网免 Key，后台双方向静默预热，热推理仅 <strong>~60 ms/句</strong>。</li>
         <li><strong>主流云端引擎全适配</strong>：原生支持 <strong>Azure Translator v3</strong>、<strong>Ollama</strong> 与 <strong>OpenAI 兼容接口</strong>（一键预设 DeepSeek / 通义千问 / 硅基流动 / OpenAI / Gemini）。</li>
-        <li><strong>专业翻译增强</strong>：支持 <strong>专有名词术语表 (Glossary)</strong>、多风格语气预设、推理模型 <code>&lt;think&gt;</code> 自动清洗与 <strong>256 条内存 LRU 缓存</strong>。</li>
+        <li><strong>专业翻译增强</strong>：支持 <strong>SSE 流式实时预览</strong>、<strong>专有名词术语表 (Glossary)</strong>、多风格语气预设、推理模型 <code>&lt;think&gt;</code> 自动清洗、<strong>256 条内存 LRU 缓存</strong>与离线 NMT 闲置内存回收。</li>
         <li><strong>双向英译中输入</strong>：<code>Ctrl+Shift+Q</code> 开启英译中模式，打英文按 <code>Tab</code> 译中文上屏。</li>
       </ul>
     </td>
@@ -99,9 +99,9 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🛡️ 极客美学与军工级稳定性</h3>
+      <h3>🛡️ Apple 风格美学与军工级稳定性</h3>
       <ul>
-        <li><strong>高度定制无焦点浮窗</strong>：支持横/竖排切换、5/7/9 候选数、13–18 px 字号、<code>PerMonitorV2</code> 异构多屏精准跟随，绝不抢占目标窗口焦点。</li>
+        <li><strong>Apple 风格无焦点浮窗</strong>：控制台、候选窗、划词卡片与托盘图标统一采用 macOS / iOS 风格（浅色 / 深色 / 跟随系统实时热切换），支持横/竖排、5/7/9 候选数、13–18 px 字号与 <code>PerMonitorV2</code> 多屏精准跟随。</li>
         <li><strong>双重密码框隐私旁路</strong>：自动识别 Win32 <code>ES_PASSWORD</code> 与现代应用 <code>IS_PASSWORD/IS_PRIVATE/PIN</code>，密码输入绝不经过后台进程。</li>
         <li><strong>安全加密与一键更新</strong>：API Key 采用 Windows <strong>DPAPI</strong> 本机加密；支持 UWP 沙箱应用、软件内自动下载更新（可选国内镜像加速）与含自造词库的全量备份恢复。</li>
       </ul>

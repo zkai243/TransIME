@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.0.7` is Out!**
-> - **In-App Auto-Updater & Mirror Acceleration**: Download and silently install updates directly inside the Control Panel (with optional `ghfast.top` acceleration and browser fallback).
-> - **Refined Chinese IME Ergonomics**: Fixed Rime candidate paging, added `[` / `]` select-char-from-word, optional `,` / `.` paging, vertical `←` / `→` paging, and compact `Shift` mode indicator pill.
-> - **Seamless Backup & Tray Controls**: Includes custom Rime dictionary (`user_custom.dict.yaml`) in JSON backup/restore, tray quick-toggles for vertical layout & selection hotkey pause, and actionable NMT runtime diagnostics.
+> **🎉 TransIME `v1.0.9` is Out!**
+> - **Apple-Style UI & Icon Redesign**: Refreshed Control Panel, IME floating candidate window, selection lookup card, app icon, and dynamic tray icons in macOS / iOS design language (default Light mode with live Light / Dark / Follow System hot-switching and native Windows titlebar controls).
+> - **Cloud LLM SSE Streaming & NMT Idle Reclaim**: OpenAI-compatible models (DeepSeek, Qwen, OpenAI, Gemini, Ollama) now stream partial translations live into the floating preview; local offline NMT automatically reclaims RAM after 15 minutes idle.
+> - **Smarter In-App Updater**: Displays GitHub Release changelogs before updating, lets users choose Update / Remind Later / Skip Version (with highlighted mandatory prompts for critical bugfixes), and falls back to `ghfast.top` mirror when GitHub API is unreachable.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v1.0.7-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
-| **Portable ZIP** | `TransIME-v1.0.7-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Installer (Recommended)** | `TransIME-Setup-v1.0.9-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
+| **Portable ZIP** | `TransIME-v1.0.9-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 
@@ -84,7 +84,7 @@ After installation, press **`Win + Space`** and select **TransIME** to start typ
       <ul>
         <li><strong>Local Offline Bidirectional NMT</strong>: Bundled CTranslate2 int8 models with zero API keys required; silent background dual-direction warmup delivers <strong>~60 ms/sentence</strong> warm inference.</li>
         <li><strong>Cloud & Local LLM Ready</strong>: Built-in support for <strong>Azure Translator v3</strong>, local <strong>Ollama</strong>, and <strong>OpenAI-compatible APIs</strong> (one-click presets for DeepSeek, Qwen, SiliconFlow, OpenAI, and Gemini).</li>
-        <li><strong>Smart Translation Pipeline</strong>: Custom proper-noun <strong>Glossary</strong>, tone presets, automatic <code>&lt;think&gt;</code> tag stripping for reasoning models, and a <strong>256-entry LRU translation cache</strong>.</li>
+        <li><strong>Smart Translation Pipeline</strong>: Live <strong>SSE streaming preview</strong>, custom proper-noun <strong>Glossary</strong>, tone presets, automatic <code>&lt;think&gt;</code> tag stripping, <strong>256-entry LRU cache</strong>, and idle NMT RAM reclaim.</li>
         <li><strong><code>EN → ZH</code> Input Mode</strong>: Press <code>Ctrl+Shift+Q</code> to type English sentences, preview Chinese with <code>Tab</code>, and commit with <code>Space</code>.</li>
       </ul>
     </td>
@@ -101,7 +101,7 @@ After installation, press **`Win + Space`** and select **TransIME** to start typ
     <td width="50%" valign="top">
       <h3>🛡️ Stability, Privacy & Customization</h3>
       <ul>
-        <li><strong>Customizable Non-Activating UI</strong>: Horizontal/Vertical candidate layout, 5/7/9 candidates per page, 13–18 px font sizing, and <code>PerMonitorV2</code> multi-DPI caret tracking without stealing focus.</li>
+        <li><strong>Apple-Style Non-Activating UI</strong>: Unified macOS / iOS Light &amp; Dark design across Control Panel, candidate bar, lookup popover, and tray icon with live Windows theme sync, horizontal/vertical layouts, and <code>PerMonitorV2</code> multi-DPI tracking.</li>
         <li><strong>Dual Password-Field Bypass</strong>: Automatically bypasses both Win32 <code>ES_PASSWORD</code> and modern TSF <code>IS_PASSWORD/IS_PRIVATE/PIN</code> fields inside the target process.</li>
         <li><strong>Secure & UWP-Ready</strong>: API keys encrypted with Windows <strong>DPAPI</strong>; Named Pipe ACL supports UWP/AppContainer apps; built-in GitHub release update checker.</li>
       </ul>
