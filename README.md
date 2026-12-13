@@ -57,7 +57,7 @@
 | 安装方式 | 文件名 | 说明 |
 | :--- | :--- | :--- |
 | **完整离线安装程序（推荐）** | `TransIME-Setup-v1.0.12-win-x64.exe` | 内置双方向离线 NMT 模型，开箱即用无需联网，自动注册系统输入法并无缝覆盖升级 |
-| **轻量版安装程序（体积小）** | `TransIME-Setup-v1.0.12-Lite-win-x64.exe` | 不含离线模型，极致轻量；可直接使用云端 API，或在软件内「一键按需下载离线模型」 |
+| **轻量版安装程序（体积小）** | `TransIME-Setup-v1.0.12-Lite-win-x64.exe` | 不含离线模型，体积小巧；可直接使用云端 API，或在软件内「一键按需下载离线模型」 |
 | **绿色便携版（完整 / 轻量）** | `TransIME-v1.0.12-win-x64.zip` / `TransIME-v1.0.12-Lite-win-x64.zip` | 解压即用，适合进阶用户或便携环境（含注册/卸载脚本） |
 
 安装完成后，按 **`Win + Space`** 切换至 **「TransIME 中文译英输入法」** 即可开始使用。
@@ -72,7 +72,7 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>⌨️ 旗舰级中文输入体验</h3>
+      <h3>⌨️ 原生中文输入体验</h3>
       <ul>
         <li><strong>原生 TSF 系统输入法</strong>：集成 <code>librime 1.18.0</code> + 雾凇拼音词库，支持 <strong>简体全拼 / 小鹤双拼</strong> 热切换与自定义词库导入。</li>
         <li><strong>双模式自由切换</strong>：默认国内输入法习惯（空格直接上屏中文，<code>Tab</code> 按需译英），亦可一键切回原版整句实时译英草稿模式。</li>
@@ -100,7 +100,7 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🛡️ 现代界面美学与军工级稳定性</h3>
+      <h3>🛡️ 现代界面与隐私稳定性</h3>
       <ul>
         <li><strong>全新无焦点浮窗 UI</strong>：控制台、候选窗、划词卡片与托盘图标采用统一现代浅/深色设计（支持跟随系统实时热切换），支持横/竖排、5/7/9 候选数、13–18 px 字号与 <code>PerMonitorV2</code> 多屏精准跟随。</li>
         <li><strong>双重密码框隐私旁路</strong>：自动识别 Win32 <code>ES_PASSWORD</code> 与现代应用 <code>IS_PASSWORD/IS_PRIVATE/PIN</code>，密码输入绝不经过后台进程。</li>
