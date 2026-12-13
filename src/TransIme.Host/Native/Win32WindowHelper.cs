@@ -15,6 +15,9 @@ public static class Win32WindowHelper
     private const int WS_EX_TOPMOST = 0x00000008;
     private const int WM_MOUSEACTIVATE = 0x0021;
     private const int MA_NOACTIVATE = 3;
+    private const int WM_SETICON = 0x0080;
+    private static readonly IntPtr ICON_SMALL = IntPtr.Zero;
+    private static readonly IntPtr ICON_BIG = new(1);
 
     private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
     private const int MDT_EFFECTIVE_DPI = 0;
@@ -42,6 +45,73 @@ public static class Win32WindowHelper
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    public static void ApplyWindowTaskbarIcon(Window window, string? pngPath, string? icoPath)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(pngPath) && System.IO.File.Exists(pngPath))
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(pngPath, UriKind.Absolute);
+                bmp.DecodePixelWidth = 256;
+                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                window.Icon = bmp;
+            }
+            else if (!string.IsNullOrEmpty(icoPath) && System.IO.File.Exists(icoPath))
+            {
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+                    new Uri(icoPath, UriKind.Absolute),
+                    System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                    System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                window.Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
+            }
+
+            void SetNativeIcon()
+            {
+                try
+                {
+                    IntPtr hwnd = new WindowInteropHelper(window).Handle;
+                    if (hwnd == IntPtr.Zero) return;
+
+                    if (!string.IsNullOrEmpty(pngPath) && System.IO.File.Exists(pngPath))
+                    {
+                        using var src = new System.Drawing.Bitmap(pngPath);
+                        using var bigBmp = new System.Drawing.Bitmap(src, new System.Drawing.Size(48, 48));
+                        using var smallBmp = new System.Drawing.Bitmap(src, new System.Drawing.Size(24, 24));
+                        IntPtr hBig = bigBmp.GetHicon();
+                        IntPtr hSmall = smallBmp.GetHicon();
+                        SendMessage(hwnd, WM_SETICON, ICON_BIG, hBig);
+                        SendMessage(hwnd, WM_SETICON, ICON_SMALL, hSmall);
+                    }
+                    else if (!string.IsNullOrEmpty(icoPath) && System.IO.File.Exists(icoPath))
+                    {
+                        using var bigIco = new System.Drawing.Icon(icoPath, 48, 48);
+                        using var smallIco = new System.Drawing.Icon(icoPath, 24, 24);
+                        SendMessage(hwnd, WM_SETICON, ICON_BIG, bigIco.Handle);
+                        SendMessage(hwnd, WM_SETICON, ICON_SMALL, smallIco.Handle);
+                    }
+                }
+                catch { }
+            }
+
+            if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
+            {
+                SetNativeIcon();
+            }
+            else
+            {
+                window.SourceInitialized += (_, _) => SetNativeIcon();
+            }
+        }
+        catch { }
+    }
 
     public static void ApplyDarkTitleBar(Window window)
     {

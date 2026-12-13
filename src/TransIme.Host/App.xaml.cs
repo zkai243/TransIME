@@ -613,13 +613,9 @@ public partial class App : System.Windows.Application
 
     private static void ApplyWindowIcon(Window window)
     {
+        string pngPath = Path.Combine(AppContext.BaseDirectory, "transime-icon-512.png");
         string icoPath = Path.Combine(AppContext.BaseDirectory, "transime.ico");
-        if (!File.Exists(icoPath)) return;
-        try
-        {
-            window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute));
-        }
-        catch { }
+        Win32WindowHelper.ApplyWindowTaskbarIcon(window, pngPath, icoPath);
     }
 
     private void ShowControlPanel()

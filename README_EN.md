@@ -42,7 +42,7 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.0.11` is Out!**
+> **🎉 TransIME `v1.0.12` is Out!**
 > - **New Lite Edition & One-Click On-Demand Model Download**: Significantly smaller Lite installer & portable ZIP without bundled offline NMT models — use cloud LLMs immediately or click once inside Settings to download offline models to `%LocalAppData%` with zero admin prompts.
 > - **Apple-Style UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into clean macOS System Settings categories with live candidate bar preview, input placeholders, Apple-styled tray menu, and live Light / Dark / Follow System hot-switching.
 > - **SSE Streaming & Smarter In-App Updater**: OpenAI-compatible LLMs stream live into the floating preview; updater shows release changelogs, respects Skip Version for optional releases (while highlighting critical bugfixes), and matches Full vs. Lite packages automatically.
@@ -56,9 +56,9 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Full Offline Installer (Recommended)** | `TransIME-Setup-v1.0.11-win-x64.exe` | Includes bundled bidirectional offline NMT models for instant offline translation, registers TSF IME automatically |
-| **Lite Installer (Compact)** | `TransIME-Setup-v1.0.11-Lite-win-x64.exe` | Compact download without offline models; use cloud LLMs or download offline models on demand inside Settings |
-| **Portable ZIP (Full / Lite)** | `TransIME-v1.0.11-win-x64.zip` / `TransIME-v1.0.11-Lite-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Full Offline Installer (Recommended)** | `TransIME-Setup-v1.0.12-win-x64.exe` | Includes bundled bidirectional offline NMT models for instant offline translation, registers TSF IME automatically |
+| **Lite Installer (Compact)** | `TransIME-Setup-v1.0.12-Lite-win-x64.exe` | Compact download without offline models; use cloud LLMs or download offline models on demand inside Settings |
+| **Portable ZIP (Full / Lite)** | `TransIME-v1.0.12-win-x64.zip` / `TransIME-v1.0.12-Lite-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 

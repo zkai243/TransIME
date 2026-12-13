@@ -929,7 +929,7 @@
 
                     <TextBlock Text="当前翻译通道" Style="{StaticResource SectionHeader}"/>
 
-                    <UniformGrid Columns="2" Margin="0,0,-12,2">
+                    <UniformGrid Columns="3" Margin="0,0,-12,2">
                         <RadioButton x:Name="BackendLocalNmtRadio" GroupName="Backend" Style="{StaticResource OptionCard}" Checked="BackendChanged">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
@@ -941,22 +941,16 @@
                                 <TextBlock Text="内置 CTranslate2 双向模型，无需联网与 API Key，约 60 ms / 句" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="BackendAzureRadio" GroupName="Backend" Style="{StaticResource OptionCard}" Checked="BackendChanged">
-                            <StackPanel>
-                                <TextBlock Text="Azure 翻译" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="微软 Translator v3，低延迟高质量；需在下方配置区域与密钥" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
-                            </StackPanel>
-                        </RadioButton>
                         <RadioButton x:Name="BackendCloudRadio" GroupName="Backend" Style="{StaticResource OptionCard}" Checked="BackendChanged">
                             <StackPanel>
                                 <TextBlock Text="OpenAI 兼容大模型" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Text="DeepSeek / 通义千问 / OpenAI / Gemini / 本机 Ollama 等" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="BackendMockRadio" GroupName="Backend" Style="{StaticResource OptionCard}" Checked="BackendChanged">
+                        <RadioButton x:Name="BackendAzureRadio" GroupName="Backend" Style="{StaticResource OptionCard}" Checked="BackendChanged">
                             <StackPanel>
-                                <TextBlock Text="模拟服务" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="开发调试用，不进行真实翻译，可模拟延迟、失败与乱序" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                                <TextBlock Text="Azure 翻译" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="微软 Translator v3，低延迟高质量；需在下方配置区域与密钥" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </RadioButton>
                     </UniformGrid>
@@ -1178,22 +1172,6 @@
 
                             <Border Background="{DynamicResource SubSurfaceBgBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
                                 <TextBlock x:Name="CloudTestResultText" Text="保存或测试后，结果会显示在这里。" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Debug Mock -->
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="开发调试 · 模拟模式" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="仅在选择「模拟服务」时可用，用于验证异步状态机与安全上屏逻辑。" Style="{StaticResource Hint}" Margin="0,3,0,12"/>
-                            <Border Style="{StaticResource PillGroup}">
-                                <StackPanel x:Name="MockModesPanel" Orientation="Horizontal">
-                                    <RadioButton x:Name="ModeNormal" GroupName="MockMode" Content="正常 220ms" IsChecked="True" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeSlow" GroupName="MockMode" Content="慢响应 2.5s" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeFailure" GroupName="MockMode" Content="模拟失败" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                    <RadioButton x:Name="ModeOutOfOrder" GroupName="MockMode" Content="模拟乱序" Style="{StaticResource Pill}" Checked="ModeChanged"/>
-                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>

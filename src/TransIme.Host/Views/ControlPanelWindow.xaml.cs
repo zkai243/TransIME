@@ -136,11 +136,9 @@ public partial class ControlPanelWindow : Window
 
     private void LoadSettingsToUi()
     {
-        BackendLocalNmtRadio.IsChecked = _settings.Backend == TranslationBackendKind.LocalNmt;
-        BackendMockRadio.IsChecked = _settings.Backend == TranslationBackendKind.Mock;
+        BackendLocalNmtRadio.IsChecked = _settings.Backend is TranslationBackendKind.LocalNmt or TranslationBackendKind.Mock;
         BackendAzureRadio.IsChecked = _settings.Backend == TranslationBackendKind.AzureTranslator;
         BackendCloudRadio.IsChecked = _settings.Backend == TranslationBackendKind.OpenAiCompatible;
-        MockModesPanel.IsEnabled = _settings.Backend == TranslationBackendKind.Mock;
         UpdateBackendStatusText();
 
         AzureEndpointBox.Text = _settings.AzureEndpoint;
@@ -230,8 +228,6 @@ public partial class ControlPanelWindow : Window
             BackendLocalNmtRadio.IsChecked = true;
             BackendAzureRadio.IsChecked = false;
             BackendCloudRadio.IsChecked = false;
-            BackendMockRadio.IsChecked = false;
-            MockModesPanel.IsEnabled = false;
             _initializing = false;
 
             UpdateBackendStatusText();
@@ -460,8 +456,6 @@ public partial class ControlPanelWindow : Window
             BackendCloudRadio.IsChecked = true;
             BackendLocalNmtRadio.IsChecked = false;
             BackendAzureRadio.IsChecked = false;
-            BackendMockRadio.IsChecked = false;
-            MockModesPanel.IsEnabled = false;
             _initializing = false;
             UpdateBackendStatusText();
             UpdateKeyStatusText();
@@ -1351,28 +1345,14 @@ public partial class ControlPanelWindow : Window
     {
         if (_initializing) return;
 
-        if (BackendLocalNmtRadio.IsChecked == true) _settings.Backend = TranslationBackendKind.LocalNmt;
-        else if (BackendAzureRadio.IsChecked == true) _settings.Backend = TranslationBackendKind.AzureTranslator;
+        if (BackendAzureRadio.IsChecked == true) _settings.Backend = TranslationBackendKind.AzureTranslator;
         else if (BackendCloudRadio.IsChecked == true) _settings.Backend = TranslationBackendKind.OpenAiCompatible;
-        else _settings.Backend = TranslationBackendKind.Mock;
+        else _settings.Backend = TranslationBackendKind.LocalNmt;
 
-        MockModesPanel.IsEnabled = _settings.Backend == TranslationBackendKind.Mock;
         UpdateBackendStatusText();
         _settingsStore.Save(_settings);
 
         AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Switched translation backend -> {_settings.Backend}");
-    }
-
-    private void ModeChanged(object sender, RoutedEventArgs e)
-    {
-        if (_initializing || _mockProvider == null) return;
-
-        if (ModeNormal.IsChecked == true) _mockProvider.Mode = MockTranslationMode.Normal;
-        else if (ModeSlow.IsChecked == true) _mockProvider.Mode = MockTranslationMode.Slow;
-        else if (ModeFailure.IsChecked == true) _mockProvider.Mode = MockTranslationMode.Failure;
-        else if (ModeOutOfOrder.IsChecked == true) _mockProvider.Mode = MockTranslationMode.OutOfOrder;
-
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Switched MockTranslationMode -> {_mockProvider.Mode}");
     }
 
     private void SaveCloudSettings_Click(object sender, RoutedEventArgs e)
@@ -1445,8 +1425,6 @@ public partial class ControlPanelWindow : Window
                 BackendAzureRadio.IsChecked = _settings.Backend == TranslationBackendKind.AzureTranslator;
                 BackendCloudRadio.IsChecked = _settings.Backend == TranslationBackendKind.OpenAiCompatible;
                 BackendLocalNmtRadio.IsChecked = false;
-                BackendMockRadio.IsChecked = false;
-                MockModesPanel.IsEnabled = false;
                 _initializing = false;
                 UpdateBackendStatusText();
                 CloudTestResultText.Text += "（已自动切换为该云端通道）";

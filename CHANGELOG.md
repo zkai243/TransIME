@@ -4,6 +4,15 @@
 
 ---
 
+## [v1.0.12] - 2026-12-13
+
+### ✨ 界面精简与任务栏图标修复 (UI Cleanup & Taskbar Icon Fix)
+- **移除用户用不到的开发调试项**：从「翻译与引擎」页移除「模拟服务」选项与「开发调试 · 模拟模式」卡片，三大真实翻译通道（本地离线 / OpenAI 兼容 / Azure）改为对称三栏卡片布局。
+- **修复 Windows 任务栏图标未同步更新**：新增原生 Win32 `WM_SETICON`（`ICON_BIG` / `ICON_SMALL`）高清图标注入，绕过 Windows 资源管理器旧版图标缓存，任务栏与窗口标题栏实时显示全新 Apple 蓝图标。
+- **中/英双语 Apple 浅色演示动画**：同步更新 README 中文与英文版演示动画（`transime-demo.gif` / `transime-demo-en.gif`）。
+
+---
+
 ## [v1.0.11] - 2026-12-13
 
 ### ✨ 轻量版发布 & 软件内一键按需下载离线模型 (Lite Edition)
