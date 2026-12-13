@@ -47,6 +47,7 @@ public partial class App : System.Windows.Application
     private SelectionPopupWindow? _selectionPopup;
     private GlobalHotkeyManager? _hotkeyManager;
     private CancellationTokenSource? _selectionCts;
+    private bool _isCapturingScreenshot;
 
     private readonly SettingsStore _settingsStore = new();
     private readonly DpapiSecretStore _secretStore = new();
@@ -154,7 +155,8 @@ public partial class App : System.Windows.Application
             _secretStore,
             _historyStore,
             _settings,
-            _pipeServer.PipeName);
+            _pipeServer.PipeName,
+            TriggerScreenshotTranslate);
         MainWindow = _controlPanel;
         ApplyWindowIcon(_controlPanel);
 
@@ -212,8 +214,9 @@ public partial class App : System.Windows.Application
             Log("Started silently in System Tray (--minimized).");
         }
 
-        // Always wire HotkeyPressed so enabling the hotkey later in Control Panel works without restarting
+        // Always wire HotkeyPressed & ScreenshotHotkeyPressed so enabling later in Control Panel works without restarting
         _hotkeyManager.HotkeyPressed += OnSelectionHotkeyPressed;
+        _hotkeyManager.ScreenshotHotkeyPressed += TriggerScreenshotTranslate;
 
         // Register global EN->ZH selection hotkey from user settings on a dedicated persistent HWND
         if (_settings.EnableSelectionHotkey)
@@ -228,6 +231,12 @@ public partial class App : System.Windows.Application
         else
         {
             _controlPanel.UpdateHotkeyStatus(false, _hotkeyManager.DisplayGesture + "（已禁用）");
+        }
+
+        if (_settings.EnableScreenshotHotkey)
+        {
+            bool okShot = _hotkeyManager.RegisterScreenshotHotkey(_settings.ScreenshotHotkeyModifiers, _settings.ScreenshotHotkeyVk);
+            Log($"Screenshot hotkey {_hotkeyManager.ScreenshotDisplayGesture} registered={okShot} (err={_hotkeyManager.LastWin32Error})");
         }
 
         // Load ECDICT local dictionary asynchronously
@@ -281,6 +290,7 @@ public partial class App : System.Windows.Application
         var tradItem = new Forms.ToolStripMenuItem("繁体中文输出 (Ctrl+Shift+F)");
         var verticalLayoutItem = new Forms.ToolStripMenuItem("竖排候选列表");
         var selectionHotkeyItem = new Forms.ToolStripMenuItem("启用划词翻译快捷键");
+        var screenshotTranslateItem = new Forms.ToolStripMenuItem("截图翻译 (OCR)");
         var translateClipboardItem = new Forms.ToolStripMenuItem("翻译剪贴板文本");
 
         modeZhItem.Click += (_, _) => _stateMachine?.SetInputModeFromUi(englishDirect: false, persistentDraft: false, enToZh: false);
@@ -330,6 +340,7 @@ public partial class App : System.Windows.Application
             }
             Log($"Toggled selection hotkey from tray -> {_settings.EnableSelectionHotkey}");
         };
+        screenshotTranslateItem.Click += (_, _) => TriggerScreenshotTranslate();
         translateClipboardItem.Click += (_, _) => TranslateClipboardFromTray();
 
         menu.Opening += (_, _) =>
@@ -367,6 +378,7 @@ public partial class App : System.Windows.Application
         menu.Items.Add(tradItem);
         menu.Items.Add(verticalLayoutItem);
         menu.Items.Add(selectionHotkeyItem);
+        menu.Items.Add(screenshotTranslateItem);
         menu.Items.Add(translateClipboardItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("彻底退出 TransIME", null, (_, _) => ExitApplication());
@@ -636,6 +648,76 @@ public partial class App : System.Windows.Application
     {
         _isExplicitExit = true;
         Shutdown();
+    }
+
+    private void TriggerScreenshotTranslate()
+    {
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (_isCapturingScreenshot || _selectionService == null || _selectionPopup == null) return;
+            _isCapturingScreenshot = true;
+            _selectionPopup.DismissPopup();
+
+            ScreenshotCaptureResult? shot = null;
+            try
+            {
+                // Brief pause so tray menu or control panel click settles before capturing screen
+                await Task.Delay(120);
+                var overlay = new ScreenshotOverlayWindow();
+                overlay.ShowDialog();
+                shot = overlay.CaptureResult;
+            }
+            catch (Exception ex)
+            {
+                Log($"Screenshot overlay error: {ex.Message}");
+            }
+            finally
+            {
+                _isCapturingScreenshot = false;
+            }
+
+            if (shot == null) return;
+
+            using var bmp = shot.CroppedBitmap;
+            _selectionCts?.Cancel();
+            _selectionCts?.Dispose();
+            _selectionCts = new CancellationTokenSource();
+            var ct = _selectionCts.Token;
+
+            _selectionPopup.ShowLoading("正在识别截图文字…", CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+            try
+            {
+                var ocr = await Task.Run(() => WindowsOcrService.RecognizeAsync(bmp, ct), ct);
+                if (ct.IsCancellationRequested) return;
+
+                if (!ocr.Success || string.IsNullOrWhiteSpace(ocr.Text))
+                {
+                    _selectionPopup.ShowCaptureError(ocr.ErrorMessage ?? "未在截图中识别到文字。", shot.AnchorX, shot.AnchorY);
+                    Log($"Screenshot OCR empty/failed: {ocr.ErrorMessage}");
+                    return;
+                }
+
+                _selectionPopup.ShowLoading(ocr.Text, CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+                var result = await _selectionService.TranslateSelectionAsync(ocr.Text, ct);
+                if (!ct.IsCancellationRequested)
+                {
+                    _selectionPopup.ShowResult(result, CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+                    if (result.Success && _settings.EnableHistoryRecording)
+                    {
+                        string dir = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn ? "ZH→EN" : "EN→ZH";
+                        bool isWord = result.Engine == SelectionSourceEngine.LocalEcdict;
+                        _historyStore?.Add(result.SourceEnglish, result.ChineseResult, dir, "OCR+" + result.Engine, isWord);
+                    }
+                    Log($"Screenshot OCR+translate completed (chars={ocr.Text.Length}, success={result.Success})");
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                _selectionPopup.ShowCaptureError($"截图翻译失败：{ex.Message}", shot.AnchorX, shot.AnchorY);
+                Log($"Screenshot translate error: {ex.Message}");
+            }
+        });
     }
 
     private void TranslateClipboardFromTray()

@@ -34,6 +34,7 @@ public partial class ControlPanelWindow : Window
     private readonly DpapiSecretStore _secretStore;
     private readonly TranslationHistoryStore _historyStore;
     private readonly AppSettings _settings;
+    private readonly Action? _triggerScreenshotAction;
     private const int MaxUiLogLines = 500;
     private static readonly HttpClient SharedHttpClient = CreateSharedHttpClient();
     private readonly Queue<string> _logLines = new(MaxUiLogLines + 1);
@@ -75,7 +76,8 @@ public partial class ControlPanelWindow : Window
         DpapiSecretStore secretStore,
         TranslationHistoryStore historyStore,
         AppSettings settings,
-        string pipeName)
+        string pipeName,
+        Action? triggerScreenshotAction = null)
     {
         InitializeComponent();
         _mockProvider = mockProvider;
@@ -91,6 +93,7 @@ public partial class ControlPanelWindow : Window
         _secretStore = secretStore;
         _historyStore = historyStore;
         _settings = settings;
+        _triggerScreenshotAction = triggerScreenshotAction;
         SourceInitialized += (_, _) => ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
         SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
         Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
@@ -148,6 +151,7 @@ public partial class ControlPanelWindow : Window
         TimeoutBox.Text = _settings.TimeoutSeconds.ToString();
         RetriesBox.Text = _settings.MaxRetries.ToString();
         ClipboardFallbackCheckBox.IsChecked = _settings.EnableClipboardFallback;
+        EnableScreenshotHotkeyCheckBox.IsChecked = _settings.EnableScreenshotHotkey;
         DirectChineseByDefaultCheckBox.IsChecked = _settings.DirectChineseCommitByDefault;
         EnableEnToZhInputModeCheckBox.IsChecked = _settings.EnableEnToZhInputMode;
         EnableSelectionReplaceCheckBox.IsChecked = _settings.EnableSelectionReplace;
@@ -365,11 +369,16 @@ public partial class ControlPanelWindow : Window
     {
         string trLabel = GlobalHotkeyManager.FormatHotkey(_settings.TranslateModifiers, _settings.TranslateVk);
         string selLabel = GlobalHotkeyManager.FormatHotkey(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
+        string shotLabel = GlobalHotkeyManager.FormatHotkey(_settings.ScreenshotHotkeyModifiers, _settings.ScreenshotHotkeyVk);
         TranslateKeyCapText.Text = trLabel;
         TranslateHotkeyRecorderBox.Text = trLabel;
         SelectionHotkeyRecorderBox.Text = selLabel;
+        ScreenshotHotkeyRecorderBox.Text = shotLabel;
         TranslateHotkeyMessageText.Text = $"当前已生效：{trLabel}（同时支持 Ctrl + Enter）";
         HotkeyApplyMessageText.Text = $"当前已生效：{selLabel}（备用：Ctrl + Alt + T）";
+        ScreenshotHotkeyMessageText.Text = _settings.EnableScreenshotHotkey
+            ? $"当前已生效：{shotLabel}（Windows 原生离线 OCR）"
+            : $"已暂停（预设：{shotLabel}，可在「划词与截图」页重新开启）";
     }
 
     private void HotkeyRecorder_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -384,6 +393,7 @@ public partial class ControlPanelWindow : Window
     {
         TranslateHotkeyRecorderBox.Text = GlobalHotkeyManager.FormatHotkey(_settings.TranslateModifiers, _settings.TranslateVk);
         SelectionHotkeyRecorderBox.Text = GlobalHotkeyManager.FormatHotkey(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
+        ScreenshotHotkeyRecorderBox.Text = GlobalHotkeyManager.FormatHotkey(_settings.ScreenshotHotkeyModifiers, _settings.ScreenshotHotkeyVk);
     }
 
     private static bool TryExtractRecordedHotkey(System.Windows.Input.KeyEventArgs e, out uint mods, out uint vk)
@@ -478,6 +488,91 @@ public partial class ControlPanelWindow : Window
             HotkeyApplyMessageText.Text = $"注册失败（可能与其他软件冲突，Win32={_hotkeyManager.LastWin32Error}），请换一个组合键。";
         }
         Keyboard.ClearFocus();
+    }
+
+    private void ScreenshotHotkeyRecorder_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Key == Key.Escape)
+        {
+            Keyboard.ClearFocus();
+            return;
+        }
+        if (!TryExtractRecordedHotkey(e, out uint mods, out uint vk)) return;
+
+        if (mods == 0)
+        {
+            ScreenshotHotkeyMessageText.Text = "截图翻译快捷键需要搭配 Ctrl、Alt 或 Shift 修饰键（例如 Ctrl + Alt + S）。";
+            Keyboard.ClearFocus();
+            return;
+        }
+
+        _settings.ScreenshotHotkeyModifiers = mods;
+        _settings.ScreenshotHotkeyVk = vk;
+        _settings.EnableScreenshotHotkey = true;
+        _settingsStore.Save(_settings);
+
+        _initializing = true;
+        EnableScreenshotHotkeyCheckBox.IsChecked = true;
+        _initializing = false;
+
+        bool ok = _hotkeyManager.RegisterScreenshotHotkey(mods, vk);
+        string label = GlobalHotkeyManager.FormatHotkey(mods, vk);
+        ScreenshotHotkeyRecorderBox.Text = label;
+        ScreenshotHotkeyMessageText.Text = ok
+            ? $"已录制并生效：{label}（全局已注册）"
+            : $"注册失败（可能与其他软件冲突，Win32={_hotkeyManager.LastWin32Error}），请换一个组合键。";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Recorded screenshot hotkey -> {label} (ok={ok})");
+        Keyboard.ClearFocus();
+    }
+
+    private void ResetScreenshotHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        const uint defaultMods = GlobalHotkeyManager.MOD_CONTROL | GlobalHotkeyManager.MOD_ALT;
+        const uint defaultVk = 0x53; // S
+        _settings.ScreenshotHotkeyModifiers = defaultMods;
+        _settings.ScreenshotHotkeyVk = defaultVk;
+        _settings.EnableScreenshotHotkey = true;
+        _settingsStore.Save(_settings);
+
+        _initializing = true;
+        EnableScreenshotHotkeyCheckBox.IsChecked = true;
+        _initializing = false;
+
+        bool ok = _hotkeyManager.RegisterScreenshotHotkey(defaultMods, defaultVk);
+        SelectCurrentHotkeyInCombos();
+        ScreenshotHotkeyMessageText.Text = ok
+            ? "已恢复默认截图翻译快捷键：Ctrl + Alt + S（全局已注册）"
+            : $"恢复默认失败（Win32={_hotkeyManager.LastWin32Error}），Ctrl + Alt + S 可能被其他软件占用。";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Reset screenshot hotkey to default (Ctrl+Alt+S, ok={ok}).");
+    }
+
+    private void ScreenshotHotkeyEnabledChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        bool enabled = EnableScreenshotHotkeyCheckBox.IsChecked == true;
+        _settings.EnableScreenshotHotkey = enabled;
+        _settingsStore.Save(_settings);
+
+        if (enabled)
+        {
+            bool ok = _hotkeyManager.RegisterScreenshotHotkey(_settings.ScreenshotHotkeyModifiers, _settings.ScreenshotHotkeyVk);
+            string label = GlobalHotkeyManager.FormatHotkey(_settings.ScreenshotHotkeyModifiers, _settings.ScreenshotHotkeyVk);
+            ScreenshotHotkeyMessageText.Text = ok
+                ? $"已启用：{label}（Windows 原生离线 OCR）"
+                : $"启用失败（Win32={_hotkeyManager.LastWin32Error}），请更换其他组合键。";
+        }
+        else
+        {
+            _hotkeyManager.UnregisterScreenshotHotkey();
+            ScreenshotHotkeyMessageText.Text = "已暂停全局截图翻译快捷键（仍可从托盘菜单或控制台触发）。";
+        }
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] EnableScreenshotHotkey -> {enabled}");
+    }
+
+    private void TriggerScreenshotFromUi_Click(object sender, RoutedEventArgs e)
+    {
+        _triggerScreenshotAction?.Invoke();
     }
 
     private void ResetTranslateHotkey_Click(object sender, RoutedEventArgs e)

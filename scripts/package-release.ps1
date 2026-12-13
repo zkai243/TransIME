@@ -72,7 +72,7 @@ if ($verNum -match '^\d+\.\d+\.\d+$') {
 & $dotnet build @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
 
-$hostOut = Join-Path $root "src\TransIme.Host\bin\Release\net8.0-windows"
+$hostOut = Join-Path $root "src\TransIme.Host\bin\Release\net8.0-windows10.0.19041.0"
 Copy-Item "$hostOut\*" -Destination $pkgDir -Recurse -Force
 Copy-Item (Join-Path $binDir "TransImeUia.dll") -Destination (Join-Path $pkgDir "TransImeUia.dll") -Force
 

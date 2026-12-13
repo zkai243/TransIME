@@ -22,20 +22,28 @@ public sealed class GlobalHotkeyManager : IDisposable
     private const int HotkeyIdSecondary = 0x5452;
     private const int HotkeyIdEscape = 0x5453;
     private const int HotkeyIdEnter = 0x5454;
+    private const int HotkeyIdScreenshot = 0x5455;
 
     private HwndSource? _hwndSource;
     private bool _primaryRegistered;
     private bool _secondaryRegistered;
     private bool _escapeRegistered;
     private bool _enterRegistered;
+    private bool _screenshotRegistered;
     private uint _primaryMods = MOD_CONTROL | MOD_SHIFT;
     private uint _primaryVk = 0x44; // 'D'
+    private uint _screenshotMods = MOD_CONTROL | MOD_ALT;
+    private uint _screenshotVk = 0x53; // 'S'
 
     public bool IsRegistered => _primaryRegistered || _secondaryRegistered;
+    public bool IsScreenshotRegistered => _screenshotRegistered;
     public int LastWin32Error { get; private set; }
     public event Action<uint>? HotkeyPressed;
+    public event Action? ScreenshotHotkeyPressed;
     public event Action? EscapePressed;
     public event Action? EnterPressed;
+
+    public string ScreenshotDisplayGesture => FormatHotkey(_screenshotMods, _screenshotVk);
 
     public string DisplayGesture
     {
@@ -110,6 +118,27 @@ public sealed class GlobalHotkeyManager : IDisposable
         return IsRegistered;
     }
 
+    public bool RegisterScreenshotHotkey(uint modifiers = MOD_CONTROL | MOD_ALT, uint vk = 0x53)
+    {
+        UnregisterScreenshotHotkey();
+        _screenshotMods = modifiers;
+        _screenshotVk = vk;
+        EnsureHwndSource();
+
+        _screenshotRegistered = RegisterHotKey(_hwndSource!.Handle, HotkeyIdScreenshot, _screenshotMods | MOD_NOREPEAT, _screenshotVk);
+        LastWin32Error = _screenshotRegistered ? 0 : Marshal.GetLastWin32Error();
+        return _screenshotRegistered;
+    }
+
+    public void UnregisterScreenshotHotkey()
+    {
+        if (_hwndSource != null && _hwndSource.Handle != IntPtr.Zero && _screenshotRegistered)
+        {
+            UnregisterHotKey(_hwndSource.Handle, HotkeyIdScreenshot);
+        }
+        _screenshotRegistered = false;
+    }
+
     public void SetPopupHotkeysActive(bool active, bool enableEnterReplace)
     {
         if (active)
@@ -153,13 +182,6 @@ public sealed class GlobalHotkeyManager : IDisposable
         _secondaryRegistered = false;
         _escapeRegistered = false;
         _enterRegistered = false;
-
-        if (_hwndSource != null)
-        {
-            _hwndSource.RemoveHook(WndProc);
-            _hwndSource.Dispose();
-            _hwndSource = null;
-        }
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -187,6 +209,11 @@ public sealed class GlobalHotkeyManager : IDisposable
                 handled = true;
                 EnterPressed?.Invoke();
             }
+            else if (id == HotkeyIdScreenshot)
+            {
+                handled = true;
+                ScreenshotHotkeyPressed?.Invoke();
+            }
         }
         return IntPtr.Zero;
     }
@@ -194,6 +221,13 @@ public sealed class GlobalHotkeyManager : IDisposable
     public void Dispose()
     {
         Unregister();
+        UnregisterScreenshotHotkey();
+        if (_hwndSource != null)
+        {
+            _hwndSource.RemoveHook(WndProc);
+            _hwndSource.Dispose();
+            _hwndSource = null;
+        }
     }
 
     [DllImport("user32.dll", SetLastError = true)]

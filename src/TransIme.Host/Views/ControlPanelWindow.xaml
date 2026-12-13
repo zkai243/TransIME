@@ -1246,18 +1246,35 @@
             </ScrollViewer>
         </TabItem>
 
-        <!-- ================= 划词翻译 ================= -->
-        <TabItem Header="划词翻译" Tag="&#xE82D;" BorderBrush="#34C759">
+        <!-- ================= 划词与截图 ================= -->
+        <TabItem Header="划词与截图" Tag="&#xE82D;" BorderBrush="#34C759">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="30,24,30,28">
-                    <TextBlock Text="划词翻译" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="在任意应用中选中英文或中文，按快捷键即可弹出不抢焦点的释义浮窗。单词走本地 ECDICT 词典，句子走当前翻译通道。"
-                               Style="{StaticResource PageSubtitle}"/>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="立即截图翻译" Style="{StaticResource PrimaryButton}"
+                                VerticalAlignment="Top" Click="TriggerScreenshotFromUi_Click"/>
+                        <StackPanel>
+                            <TextBlock Text="划词与截图翻译" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="选中文本按快捷键弹出划词释义，或按截图快捷键框选屏幕任意文字，调用 Windows 原生离线 OCR 识别并翻译。"
+                                       Style="{StaticResource PageSubtitle}"/>
+                        </StackPanel>
+                    </DockPanel>
 
-                    <TextBlock Text="划词行为" Style="{StaticResource SectionHeader}"/>
+                    <TextBlock Text="划词与截图行为" Style="{StaticResource SectionHeader}"/>
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <CheckBox x:Name="EnableScreenshotHotkeyCheckBox" Style="{StaticResource ToggleSwitch}"
+                                      Checked="ScreenshotHotkeyEnabledChanged" Unchecked="ScreenshotHotkeyEnabledChanged">
+                                <StackPanel>
+                                    <TextBlock Text="启用全局截图翻译快捷键（Windows 原生离线 OCR）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="框选图片、PDF、视频或无法选中文字的区域，本地离线 OCR 识别后送入当前翻译通道（默认 Ctrl + Alt + S，可在「外观与快捷键」自定义）。"
+                                               Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <Border Style="{StaticResource CardDivider}"/>
+
                             <CheckBox x:Name="EnableSelectionReplaceCheckBox" Style="{StaticResource ToggleSwitch}"
                                       Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
                                 <StackPanel>
@@ -1445,6 +1462,27 @@
                                 </StackPanel>
                             </DockPanel>
                             <TextBlock x:Name="HotkeyApplyMessageText" FontSize="12" Foreground="{DynamicResource SuccessTextBrush}" Margin="0,8,0,0"/>
+
+                            <Border Style="{StaticResource CardDivider}"/>
+
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBox x:Name="ScreenshotHotkeyRecorderBox" Width="170" IsReadOnly="True" Cursor="Hand"
+                                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                             FontWeight="SemiBold"
+                                             ToolTip="点击后直接按下截图翻译组合键（需包含 Ctrl / Alt / Shift 修饰键，如 Ctrl+Alt+S）"
+                                             GotKeyboardFocus="HotkeyRecorder_GotFocus"
+                                             LostKeyboardFocus="HotkeyRecorder_LostFocus"
+                                             PreviewKeyDown="ScreenshotHotkeyRecorder_PreviewKeyDown"/>
+                                    <Button Content="恢复默认" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ResetScreenshotHotkey_Click"/>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="全局截图翻译快捷键（OCR）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock Text="点击右侧录入框按下组合键，随时框选屏幕任意区域识别并翻译"
+                                               Style="{StaticResource Hint}" Margin="0,3,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock x:Name="ScreenshotHotkeyMessageText" FontSize="12" Foreground="{DynamicResource SuccessTextBrush}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
 

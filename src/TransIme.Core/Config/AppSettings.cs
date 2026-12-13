@@ -32,6 +32,9 @@ public sealed class AppSettings
     public bool EnableSelectionHotkey { get; set; } = true;
     public uint SelectionHotkeyModifiers { get; set; } = 0x0006; // MOD_CONTROL (2) | MOD_SHIFT (4)
     public uint SelectionHotkeyVk { get; set; } = 0x44;          // 'D'
+    public bool EnableScreenshotHotkey { get; set; } = true;
+    public uint ScreenshotHotkeyModifiers { get; set; } = 0x0003; // MOD_CONTROL (2) | MOD_ALT (1)
+    public uint ScreenshotHotkeyVk { get; set; } = 0x53;          // 'S' (Ctrl + Alt + S)
     public uint TranslateModifiers { get; set; } = 0x0000;       // None (single key Tab)
     public uint TranslateVk { get; set; } = 0x09;                // VK_TAB
     public uint DirectChineseModifiers { get; set; } = 0x0004;   // MOD_SHIFT (4)
