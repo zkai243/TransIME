@@ -263,7 +263,12 @@ public partial class App : System.Windows.Application
 
     private void InitTrayIcon()
     {
-        var menu = new Forms.ContextMenuStrip();
+        var menu = new Forms.ContextMenuStrip
+        {
+            ShowImageMargin = true,
+            Font = new Font("Microsoft YaHei UI", 9.5f, System.Drawing.FontStyle.Regular),
+            Padding = new Forms.Padding(4, 6, 4, 6)
+        };
         menu.Items.Add("打开 TransIME 控制台", null, (_, _) => ShowControlPanel());
         menu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -328,6 +333,15 @@ public partial class App : System.Windows.Application
 
         menu.Opening += (_, _) =>
         {
+            bool isLight = Win32WindowHelper.ShouldUseLightTheme(_settings.FloatingThemeMode);
+            menu.Renderer = new AppleTrayMenuRenderer(isLight);
+            menu.BackColor = isLight ? Color.FromArgb(255, 250, 250, 252) : Color.FromArgb(255, 36, 36, 40);
+            menu.ForeColor = isLight ? Color.FromArgb(255, 29, 29, 31) : Color.FromArgb(255, 245, 245, 247);
+            foreach (Forms.ToolStripItem item in menu.Items)
+            {
+                item.ForeColor = menu.ForeColor;
+            }
+
             if (_stateMachine == null) return;
             bool en = _stateMachine.IsEnglishDirectMode;
             bool draft = _stateMachine.IsPersistentDraftMode;
@@ -515,6 +529,85 @@ public partial class App : System.Windows.Application
         path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+    private sealed class AppleTrayMenuRenderer : Forms.ToolStripProfessionalRenderer
+    {
+        private readonly bool _isLight;
+
+        public AppleTrayMenuRenderer(bool isLight) : base(new AppleTrayColorTable(isLight))
+        {
+            _isLight = isLight;
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(4, 1, e.Item.Width - 8, e.Item.Height - 2);
+            if (e.Item.Selected && e.Item.Enabled)
+            {
+                using var path = CreateRoundedRectPath(rect, 6f);
+                using var brush = new SolidBrush(_isLight ? Color.FromArgb(255, 0, 122, 255) : Color.FromArgb(255, 10, 132, 255));
+                g.FillPath(brush, path);
+            }
+        }
+
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item.Selected && e.Item.Enabled)
+            {
+                e.TextColor = Color.White;
+            }
+            else if (!e.Item.Enabled)
+            {
+                e.TextColor = _isLight ? Color.FromArgb(255, 142, 142, 147) : Color.FromArgb(255, 124, 124, 130);
+            }
+            else
+            {
+                e.TextColor = _isLight ? Color.FromArgb(255, 29, 29, 31) : Color.FromArgb(255, 245, 245, 247);
+            }
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var color = e.Item.Selected
+                ? Color.White
+                : (_isLight ? Color.FromArgb(255, 0, 122, 255) : Color.FromArgb(255, 10, 132, 255));
+            using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            int cx = e.ImageRectangle.X + e.ImageRectangle.Width / 2;
+            int cy = e.ImageRectangle.Y + e.ImageRectangle.Height / 2;
+            g.DrawLines(pen, new System.Drawing.Point[] { new(cx - 4, cy), new(cx - 1, cy + 3), new(cx + 5, cy - 3) });
+        }
+
+        protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
+        {
+            using var pen = new Pen(_isLight ? Color.FromArgb(255, 229, 229, 234) : Color.FromArgb(255, 56, 56, 61));
+            int y = e.Item.Height / 2;
+            e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
+        }
+    }
+
+    private sealed class AppleTrayColorTable : Forms.ProfessionalColorTable
+    {
+        private readonly Color _bg;
+        private readonly Color _border;
+
+        public AppleTrayColorTable(bool isLight)
+        {
+            _bg = isLight ? Color.FromArgb(255, 250, 250, 252) : Color.FromArgb(255, 36, 36, 40);
+            _border = isLight ? Color.FromArgb(255, 214, 214, 220) : Color.FromArgb(255, 70, 70, 76);
+        }
+
+        public override Color ToolStripDropDownBackground => _bg;
+        public override Color ImageMarginGradientBegin => _bg;
+        public override Color ImageMarginGradientMiddle => _bg;
+        public override Color ImageMarginGradientEnd => _bg;
+        public override Color MenuBorder => _border;
     }
 
     private static void ApplyWindowIcon(Window window)

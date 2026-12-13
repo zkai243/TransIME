@@ -10,9 +10,9 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>TransIme.Host</RootNamespace>
     <AssemblyName>TransIme.Host</AssemblyName>
-    <Version>1.0.9</Version>
-    <AssemblyVersion>1.0.9.0</AssemblyVersion>
-    <FileVersion>1.0.9.0</FileVersion>
+    <Version>1.0.10</Version>
+    <AssemblyVersion>1.0.10.0</AssemblyVersion>
+    <FileVersion>1.0.10.0</FileVersion>
     <Product>TransIME</Product>
     <Company>TransIME Open Source</Company>
   </PropertyGroup>
@@ -33,6 +33,9 @@
   </ItemGroup>
   <ItemGroup Condition="Exists('..\..\assets\transime.ico')">
     <None Include="..\..\assets\transime.ico" Link="transime.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\assets\transime-icon-512.png')">
+    <None Include="..\..\assets\transime-icon-512.png" Link="transime-icon-512.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="Exists('..\TransIme.Nmt\nmt_worker.py')">
     <None Include="..\TransIme.Nmt\nmt_worker.py" Link="nmt\nmt_worker.py" CopyToOutputDirectory="PreserveNewest" />

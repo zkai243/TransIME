@@ -42,9 +42,9 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.0.9` is Out!**
-> - **Apple-Style UI & Icon Redesign**: Refreshed Control Panel, IME floating candidate window, selection lookup card, app icon, and dynamic tray icons in macOS / iOS design language (default Light mode with live Light / Dark / Follow System hot-switching and native Windows titlebar controls).
-> - **Cloud LLM SSE Streaming & NMT Idle Reclaim**: OpenAI-compatible models (DeepSeek, Qwen, OpenAI, Gemini, Ollama) now stream partial translations live into the floating preview; local offline NMT automatically reclaims RAM after 15 minutes idle.
+> **🎉 TransIME `v1.0.10` is Out!**
+> - **Apple-Style UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into clean macOS System Settings categories with live candidate bar preview, input placeholders, Apple-styled tray menu, crisp HiDPI icons, and live Light / Dark / Follow System hot-switching.
+> - **SSE Streaming, Idle RAM Reclaim & Leaner Installer**: OpenAI-compatible LLMs stream live into the floating preview; offline NMT reclaims RAM after 15 min idle; installer upgraded to `lzma2/ultra64` with stripped native DLLs and slimmed Python runtime.
 > - **Smarter In-App Updater**: Displays GitHub Release changelogs before updating, lets users choose Update / Remind Later / Skip Version (with highlighted mandatory prompts for critical bugfixes), and falls back to `ghfast.top` mirror when GitHub API is unreachable.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
@@ -56,8 +56,8 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v1.0.9-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
-| **Portable ZIP** | `TransIME-v1.0.9-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Installer (Recommended)** | `TransIME-Setup-v1.0.10-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
+| **Portable ZIP** | `TransIME-v1.0.10-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 

@@ -57,7 +57,7 @@ New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 Write-Host "=== 2. Building Release Native UIA + .NET Host ===" -ForegroundColor Cyan
 $binDir = Join-Path $root "bin"
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-& $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+& $gpp -std=c++20 -O2 -s -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
     -static -static-libgcc -static-libstdc++ `
     (Join-Path $root "src\TransIme.Uia\UiaHelper.cpp") `
     -o (Join-Path $binDir "TransImeUia.dll") `
@@ -80,7 +80,7 @@ $tsfSrc = Join-Path $root "src\TransIme.Tsf"
 $resObj = Join-Path $env:TEMP "TransImeTsf.release.res.o"
 & $windres "$tsfSrc\TransImeTsf.rc" -O coff -o $resObj
 if ($LASTEXITCODE -ne 0) { throw "Failed to compile TransImeTsf.rc for release" }
-& $gpp -std=c++20 -O2 -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
+& $gpp -std=c++20 -O2 -s -fno-devirtualize -Wall -Wextra -shared -DUNICODE -D_UNICODE `
     -static -static-libgcc -static-libstdc++ `
     "$tsfSrc\DllMain.cpp" `
     "$tsfSrc\Register.cpp" `
@@ -120,14 +120,24 @@ $pyEmbedDir = Join-Path $pkgDir "python-embed"
 New-Item -ItemType Directory -Force -Path $pyEmbedDir | Out-Null
 tar.exe -xf $pyEmbedZip -C $pyEmbedDir
 
-# Strip unused OpenSSL / SQLite binaries from embedded Python (~7.6 MB saved; offline NMT uses pure stdio)
+# Strip unused OpenSSL / SQLite / XML / compression / GUI binaries from embedded Python (offline NMT uses pure stdio)
 $unusedEmbedFiles = @(
+    "pythonw.exe",
     "libcrypto-*.dll",
     "libssl-*.dll",
     "sqlite3.dll",
+    "libexpat.dll",
     "_ssl.pyd",
     "_hashlib.pyd",
-    "_sqlite3.pyd"
+    "_sqlite3.pyd",
+    "_decimal.pyd",
+    "pyexpat.pyd",
+    "_elementtree.pyd",
+    "_bz2.pyd",
+    "_lzma.pyd",
+    "_socket.pyd",
+    "select.pyd",
+    "winsound.pyd"
 )
 foreach ($pattern in $unusedEmbedFiles) {
     Get-ChildItem $pyEmbedDir -Filter $pattern -File -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -157,9 +167,12 @@ foreach ($p in $pyPkgs) {
     }
 }
 
-# Strip offline model training/conversion subpackages and bytecode caches
+# Strip offline model training/conversion subpackages, C++ headers/libs, typing stubs, and bytecode caches
 $convertersDir = Join-Path $dstSite "ctranslate2\converters"
 if (Test-Path $convertersDir) { Remove-Item $convertersDir -Recurse -Force }
+$ct2IncludeDir = Join-Path $dstSite "ctranslate2\include"
+if (Test-Path $ct2IncludeDir) { Remove-Item $ct2IncludeDir -Recurse -Force }
+Get-ChildItem $dstSite -Include "*.lib","*.h","*.hpp","*.pyi","*.pdb" -File -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 Get-ChildItem $dstSite -Filter "__pycache__" -Directory -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "=== 4. Creating End-User Install / Launch / Uninstall Scripts & Guide ===" -ForegroundColor Cyan

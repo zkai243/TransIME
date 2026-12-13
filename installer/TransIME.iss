@@ -23,7 +23,7 @@ OutputDir=..\release
 OutputBaseFilename=TransIME-Setup-v{#MyAppVersion}-win-x64
 SetupIconFile=..\assets\transime.ico
 UninstallDisplayIcon={app}\transime.ico
-Compression=lzma2/fast
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 

@@ -93,12 +93,29 @@ public partial class ControlPanelWindow : Window
 
         InitHotkeySelectors();
 
+        string pngLogoPath = Path.Combine(AppContext.BaseDirectory, "transime-icon-512.png");
         string icoPath = Path.Combine(AppContext.BaseDirectory, "transime.ico");
-        if (File.Exists(icoPath))
+        if (File.Exists(pngLogoPath))
         {
             try
             {
-                NavTabs.Tag = BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute));
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(pngLogoPath, UriKind.Absolute);
+                bmp.DecodePixelWidth = 128;
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                NavTabs.Tag = bmp;
+            }
+            catch { }
+        }
+        else if (File.Exists(icoPath))
+        {
+            try
+            {
+                var decoder = BitmapDecoder.Create(new Uri(icoPath, UriKind.Absolute), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                NavTabs.Tag = decoder.Frames.OrderByDescending(f => f.PixelWidth).First();
             }
             catch { }
         }
@@ -161,6 +178,7 @@ public partial class ControlPanelWindow : Window
         ThemeAutoRadio.IsChecked = string.Equals(_settings.FloatingThemeMode, "Auto", StringComparison.OrdinalIgnoreCase);
         ThemeLightRadio.IsChecked = !ThemeDarkRadio.IsChecked.GetValueOrDefault() && !ThemeAutoRadio.IsChecked.GetValueOrDefault();
         ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
+        UpdateLiveCandidatePreview();
         SchemaFlypyRadio.IsChecked = _settings.RimeSchemaId == "transime_flypy";
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
@@ -262,6 +280,51 @@ public partial class ControlPanelWindow : Window
         TranslateKeyCapText.Text = label;
         TranslateHotkeyMessageText.Text = $"已保存并立即生效：{label}（同时支持 Ctrl + Enter）";
         AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translate shortcut -> {label}");
+    }
+
+    private void ResetTranslateHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.TranslateModifiers = 0x0000;
+        _settings.TranslateVk = 0x09; // Tab
+        _settingsStore.Save(_settings);
+        SelectCurrentHotkeyInCombos();
+        TranslateHotkeyMessageText.Text = "已恢复默认翻译快捷键：Tab（同时支持 Ctrl + Enter）";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Reset translate shortcut to default (Tab).");
+    }
+
+    private void ResetSelectionHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        const uint defaultMods = 0x0006; // Ctrl + Shift
+        const uint defaultVk = 0x44;     // D
+        bool ok = _hotkeyManager.Register(defaultMods, defaultVk);
+        if (ok)
+        {
+            _settings.SelectionHotkeyModifiers = defaultMods;
+            _settings.SelectionHotkeyVk = defaultVk;
+            _settingsStore.Save(_settings);
+            SelectCurrentHotkeyInCombos();
+            UpdateHotkeyStatus(true, _hotkeyManager.DisplayGesture);
+            HotkeyApplyMessageText.Text = "已恢复默认划词快捷键：Ctrl + Shift + D（全局已注册）";
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Reset selection hotkey to default (Ctrl+Shift+D).");
+        }
+        else
+        {
+            HotkeyApplyMessageText.Text = $"恢复默认失败（Win32={_hotkeyManager.LastWin32Error}），Ctrl + Shift + D 可能被其他软件占用。";
+        }
+    }
+
+    private void UpdateLiveCandidatePreview()
+    {
+        if (LivePreviewCandidatesPanel == null) return;
+        LivePreviewCandidatesPanel.Orientation = _settings.VerticalCandidateLayout
+            ? System.Windows.Controls.Orientation.Vertical
+            : System.Windows.Controls.Orientation.Horizontal;
+
+        int fs = Math.Clamp(_settings.CandidateFontSize, 12, 20);
+        LivePreviewCand1.FontSize = fs;
+        LivePreviewCand2.FontSize = fs;
+        LivePreviewCand3.FontSize = fs;
+        LivePreviewCand4.FontSize = fs;
     }
 
     private void ApplySelectionHotkey_Click(object sender, RoutedEventArgs e)
@@ -458,6 +521,7 @@ public partial class ControlPanelWindow : Window
         else if (ThemeAutoRadio.IsChecked == true) _settings.FloatingThemeMode = "Auto";
         else _settings.FloatingThemeMode = "Light";
         ThemeManager.ApplyTheme(_settings.FloatingThemeMode, this);
+        UpdateLiveCandidatePreview();
 
         if (ToneFormalRadio.IsChecked == true) _settings.Tone = TranslationTone.FormalEmail;
         else if (ToneCasualRadio.IsChecked == true) _settings.Tone = TranslationTone.CasualChat;
@@ -635,6 +699,7 @@ public partial class ControlPanelWindow : Window
                 DownloadUpdateButton.Content = _latestInstallerUrl != null ? "立即更新" : "前往下载";
                 DownloadUpdateButton.Visibility = Visibility.Visible;
                 OpenReleasePageButton.Visibility = Visibility.Collapsed;
+                CloseUpdateBannerButton.Visibility = Visibility.Collapsed;
                 UpdateMirrorCheckBox.Visibility = _latestInstallerUrl != null ? Visibility.Visible : Visibility.Collapsed;
 
                 UpdateReleaseTitleText.Text = string.IsNullOrWhiteSpace(releaseName) ||
@@ -692,6 +757,7 @@ public partial class ControlPanelWindow : Window
                 OpenReleasePageButton.Visibility = Visibility.Collapsed;
                 RemindLaterUpdateButton.Visibility = Visibility.Collapsed;
                 SkipVersionButton.Visibility = Visibility.Collapsed;
+                CloseUpdateBannerButton.Visibility = Visibility.Visible;
                 UpdateBannerBorder.Visibility = Visibility.Visible;
             }
         }
@@ -709,6 +775,7 @@ public partial class ControlPanelWindow : Window
                 OpenReleasePageButton.Visibility = Visibility.Collapsed;
                 RemindLaterUpdateButton.Visibility = Visibility.Collapsed;
                 SkipVersionButton.Visibility = Visibility.Collapsed;
+                CloseUpdateBannerButton.Visibility = Visibility.Visible;
                 UpdateBannerBorder.Visibility = Visibility.Visible;
             }
         }
@@ -1356,6 +1423,7 @@ public partial class ControlPanelWindow : Window
             {
                 LayoutVerticalRadio.IsChecked = vertical;
                 LayoutHorizontalRadio.IsChecked = !vertical;
+                UpdateLiveCandidatePreview();
             }
             finally
             {
