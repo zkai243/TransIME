@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using TransIme.Core.Config;
@@ -96,8 +97,6 @@ public partial class ControlPanelWindow : Window
         NavTabs.DataContext = $"{CurrentAppVersion} · 开源版";
         _historyStore.HistoryChanged += () => Dispatcher.BeginInvoke(RefreshHistoryList);
 
-        InitHotkeySelectors();
-
         string pngLogoPath = Path.Combine(AppContext.BaseDirectory, "transime-icon-512.png");
         string icoPath = Path.Combine(AppContext.BaseDirectory, "transime.ico");
         if (File.Exists(pngLogoPath))
@@ -186,10 +185,57 @@ public partial class ControlPanelWindow : Window
         SchemaPinyinRadio.IsChecked = _settings.RimeSchemaId != "transime_flypy";
         LaunchAtStartupCheckBox.IsChecked = StartupManager.IsEnabled();
         UpdateMirrorCheckBox.IsChecked = _settings.EnableUpdateMirror;
+        OnboardingCard.Visibility = _settings.HasCompletedOnboarding ? Visibility.Collapsed : Visibility.Visible;
+        SelectTargetLanguageInCombo();
         SelectCurrentHotkeyInCombos();
         UpdateKeyStatusText();
         UpdateOfflineModelStatusUi();
         RefreshHistoryList();
+    }
+
+    private void DismissOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.HasCompletedOnboarding = true;
+        _settingsStore.Save(_settings);
+        OnboardingCard.Visibility = Visibility.Collapsed;
+    }
+
+    private void SelectTargetLanguageInCombo()
+    {
+        string target = string.IsNullOrWhiteSpace(_settings.TargetLanguage) ? "en" : _settings.TargetLanguage.Trim().ToLowerInvariant();
+        TargetLanguageCombo.SelectedIndex = 0;
+        foreach (ComboBoxItem item in TargetLanguageCombo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), target, StringComparison.OrdinalIgnoreCase))
+            {
+                TargetLanguageCombo.SelectedItem = item;
+                break;
+            }
+        }
+        UpdateTargetLanguageHint();
+    }
+
+    private void TargetLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || TargetLanguageCombo.SelectedItem is not ComboBoxItem item) return;
+        _settings.TargetLanguage = item.Tag?.ToString() ?? "en";
+        _settingsStore.Save(_settings);
+        UpdateTargetLanguageHint();
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated target language -> {_settings.TargetLanguage}");
+    }
+
+    private void UpdateTargetLanguageHint()
+    {
+        if (TargetLanguageHintText == null) return;
+        string target = (_settings.TargetLanguage ?? "en").Trim().ToLowerInvariant();
+        if (target != "en" && _settings.Backend == TranslationBackendKind.LocalNmt)
+        {
+            TargetLanguageHintText.Text = "提示：本地离线 NMT 仅支持中↔英；使用非英语目标语种请切换上方「OpenAI 兼容大模型」或「Azure 翻译」。";
+        }
+        else
+        {
+            TargetLanguageHintText.Text = "默认译为英语（离线 NMT 与云端通用）；选择日/韩/法/德/西/俄语时使用 OpenAI 兼容大模型或 Azure 翻译生效。";
+        }
     }
 
     private void UpdateOfflineModelStatusUi()
@@ -315,87 +361,73 @@ public partial class ControlPanelWindow : Window
         }
     }
 
-    private void InitHotkeySelectors()
-    {
-        HotkeyKeyCombo.Items.Clear();
-        for (char c = 'A'; c <= 'Z'; c++)
-        {
-            HotkeyKeyCombo.Items.Add(new ComboBoxItem { Content = c.ToString(), Tag = ((uint)c).ToString() });
-        }
-        for (int f = 1; f <= 12; f++)
-        {
-            HotkeyKeyCombo.Items.Add(new ComboBoxItem { Content = $"F{f}", Tag = ((uint)(0x6F + f)).ToString() });
-        }
-
-        TranslateKeyCombo.Items.Clear();
-        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Tab", Tag = "9" });
-        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Enter", Tag = "13" });
-        TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = "Space", Tag = "32" });
-        for (char c = 'A'; c <= 'Z'; c++)
-        {
-            TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = c.ToString(), Tag = ((uint)c).ToString() });
-        }
-        for (int f = 1; f <= 12; f++)
-        {
-            TranslateKeyCombo.Items.Add(new ComboBoxItem { Content = $"F{f}", Tag = ((uint)(0x6F + f)).ToString() });
-        }
-    }
-
     private void SelectCurrentHotkeyInCombos()
     {
-        string modTag = _settings.SelectionHotkeyModifiers.ToString();
-        HotkeyModCombo.SelectedIndex = 0;
-        foreach (ComboBoxItem item in HotkeyModCombo.Items)
-        {
-            if (item.Tag?.ToString() == modTag) { HotkeyModCombo.SelectedItem = item; break; }
-        }
-
-        string vkTag = _settings.SelectionHotkeyVk.ToString();
-        HotkeyKeyCombo.SelectedIndex = 3; // 'D'
-        foreach (ComboBoxItem item in HotkeyKeyCombo.Items)
-        {
-            if (item.Tag?.ToString() == vkTag) { HotkeyKeyCombo.SelectedItem = item; break; }
-        }
-
-        string trModTag = _settings.TranslateModifiers.ToString();
-        TranslateModCombo.SelectedIndex = 0; // None
-        foreach (ComboBoxItem item in TranslateModCombo.Items)
-        {
-            if (item.Tag?.ToString() == trModTag) { TranslateModCombo.SelectedItem = item; break; }
-        }
-
-        string trVkTag = _settings.TranslateVk.ToString();
-        TranslateKeyCombo.SelectedIndex = 0; // Tab
-        foreach (ComboBoxItem item in TranslateKeyCombo.Items)
-        {
-            if (item.Tag?.ToString() == trVkTag) { TranslateKeyCombo.SelectedItem = item; break; }
-        }
-
         string trLabel = GlobalHotkeyManager.FormatHotkey(_settings.TranslateModifiers, _settings.TranslateVk);
+        string selLabel = GlobalHotkeyManager.FormatHotkey(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
         TranslateKeyCapText.Text = trLabel;
+        TranslateHotkeyRecorderBox.Text = trLabel;
+        SelectionHotkeyRecorderBox.Text = selLabel;
         TranslateHotkeyMessageText.Text = $"当前已生效：{trLabel}（同时支持 Ctrl + Enter）";
+        HotkeyApplyMessageText.Text = $"当前已生效：{selLabel}（备用：Ctrl + Alt + T）";
     }
 
-    private void ApplyTranslateHotkey_Click(object sender, RoutedEventArgs e)
+    private void HotkeyRecorder_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (TranslateModCombo.SelectedItem is not ComboBoxItem modItem ||
-            TranslateKeyCombo.SelectedItem is not ComboBoxItem keyItem)
+        if (sender is System.Windows.Controls.TextBox tb)
         {
-            return;
+            tb.Text = "请直接按下快捷键…";
+        }
+    }
+
+    private void HotkeyRecorder_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        TranslateHotkeyRecorderBox.Text = GlobalHotkeyManager.FormatHotkey(_settings.TranslateModifiers, _settings.TranslateVk);
+        SelectionHotkeyRecorderBox.Text = GlobalHotkeyManager.FormatHotkey(_settings.SelectionHotkeyModifiers, _settings.SelectionHotkeyVk);
+    }
+
+    private static bool TryExtractRecordedHotkey(System.Windows.Input.KeyEventArgs e, out uint mods, out uint vk)
+    {
+        mods = 0;
+        vk = 0;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+            or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.None)
+        {
+            return false;
         }
 
-        uint mods = uint.Parse(modItem.Tag!.ToString()!);
-        uint vk = uint.Parse(keyItem.Tag!.ToString()!);
+        ModifierKeys modKeys = Keyboard.Modifiers;
+        if ((modKeys & ModifierKeys.Control) != 0) mods |= GlobalHotkeyManager.MOD_CONTROL;
+        if ((modKeys & ModifierKeys.Shift) != 0) mods |= GlobalHotkeyManager.MOD_SHIFT;
+        if ((modKeys & ModifierKeys.Alt) != 0) mods |= GlobalHotkeyManager.MOD_ALT;
 
-        // Prevent accidental conflicts with normal typing or EN/ZH toggle
+        int virtualKey = KeyInterop.VirtualKeyFromKey(key);
+        if (virtualKey <= 0) return false;
+        vk = (uint)virtualKey;
+        return true;
+    }
+
+    private void TranslateHotkeyRecorder_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Key == Key.Escape)
+        {
+            Keyboard.ClearFocus();
+            return;
+        }
+        if (!TryExtractRecordedHotkey(e, out uint mods, out uint vk)) return;
+
         if (mods == 0 && (vk == 0x20 || vk == 0x0D || (vk >= 'A' && vk <= 'Z')))
         {
-            TranslateHotkeyMessageText.Text = "空格、回车和字母键用于正常打字，单键请使用 Tab 或 F1–F12，或搭配 Ctrl / Shift 使用。";
+            TranslateHotkeyMessageText.Text = "空格、回车和字母键用于正常打字，单键请用 Tab / F1–F12，或搭配 Ctrl / Shift 使用。";
+            Keyboard.ClearFocus();
             return;
         }
         if (mods == GlobalHotkeyManager.MOD_CONTROL && vk == 0x20)
         {
-            TranslateHotkeyMessageText.Text = "Ctrl + Space 已用于切换中/英直出模式，请选择其他组合（如 Tab、Ctrl + Enter 或 Shift + Enter）。";
+            TranslateHotkeyMessageText.Text = "Ctrl + Space 已用于切换中/英直出模式，请按其他组合键。";
+            Keyboard.ClearFocus();
             return;
         }
 
@@ -405,8 +437,47 @@ public partial class ControlPanelWindow : Window
 
         string label = GlobalHotkeyManager.FormatHotkey(mods, vk);
         TranslateKeyCapText.Text = label;
-        TranslateHotkeyMessageText.Text = $"已保存并立即生效：{label}（同时支持 Ctrl + Enter）";
-        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated translate shortcut -> {label}");
+        TranslateHotkeyRecorderBox.Text = label;
+        TranslateHotkeyMessageText.Text = $"已录制并立即生效：{label}（同时支持 Ctrl + Enter）";
+        AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Recorded translate shortcut -> {label}");
+        Keyboard.ClearFocus();
+    }
+
+    private void SelectionHotkeyRecorder_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Key == Key.Escape)
+        {
+            Keyboard.ClearFocus();
+            return;
+        }
+        if (!TryExtractRecordedHotkey(e, out uint mods, out uint vk)) return;
+
+        if (mods == 0)
+        {
+            HotkeyApplyMessageText.Text = "全局划词快捷键需要搭配 Ctrl、Alt 或 Shift 修饰键（例如 Ctrl + Shift + D）。";
+            Keyboard.ClearFocus();
+            return;
+        }
+
+        bool ok = _hotkeyManager.Register(mods, vk);
+        if (ok)
+        {
+            _settings.SelectionHotkeyModifiers = mods;
+            _settings.SelectionHotkeyVk = vk;
+            _settingsStore.Save(_settings);
+            string label = GlobalHotkeyManager.FormatHotkey(mods, vk);
+            SelectionHotkeyRecorderBox.Text = label;
+            UpdateHotkeyStatus(true, _hotkeyManager.DisplayGesture);
+            HotkeyApplyMessageText.Text = $"已录制并生效：{label}（全局已注册）";
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Recorded selection hotkey -> {_hotkeyManager.DisplayGesture}");
+        }
+        else
+        {
+            UpdateHotkeyStatus(false, _hotkeyManager.DisplayGesture);
+            HotkeyApplyMessageText.Text = $"注册失败（可能与其他软件冲突，Win32={_hotkeyManager.LastWin32Error}），请换一个组合键。";
+        }
+        Keyboard.ClearFocus();
     }
 
     private void ResetTranslateHotkey_Click(object sender, RoutedEventArgs e)
@@ -452,34 +523,6 @@ public partial class ControlPanelWindow : Window
         LivePreviewCand2.FontSize = fs;
         LivePreviewCand3.FontSize = fs;
         LivePreviewCand4.FontSize = fs;
-    }
-
-    private void ApplySelectionHotkey_Click(object sender, RoutedEventArgs e)
-    {
-        if (HotkeyModCombo.SelectedItem is not ComboBoxItem modItem ||
-            HotkeyKeyCombo.SelectedItem is not ComboBoxItem keyItem)
-        {
-            return;
-        }
-
-        uint mods = uint.Parse(modItem.Tag!.ToString()!);
-        uint vk = uint.Parse(keyItem.Tag!.ToString()!);
-
-        bool ok = _hotkeyManager.Register(mods, vk);
-        if (ok)
-        {
-            _settings.SelectionHotkeyModifiers = mods;
-            _settings.SelectionHotkeyVk = vk;
-            _settingsStore.Save(_settings);
-            UpdateHotkeyStatus(true, _hotkeyManager.DisplayGesture);
-            HotkeyApplyMessageText.Text = $"已生效：{GlobalHotkeyManager.FormatHotkey(mods, vk)}（全局已注册）";
-            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Updated selection hotkey -> {_hotkeyManager.DisplayGesture}");
-        }
-        else
-        {
-            UpdateHotkeyStatus(false, _hotkeyManager.DisplayGesture);
-            HotkeyApplyMessageText.Text = $"注册失败（可能与其他软件冲突，Win32={_hotkeyManager.LastWin32Error}），请换一个按键组合。";
-        }
     }
 
     private async void DetectOllama_Click(object sender, RoutedEventArgs e)
@@ -1416,6 +1459,7 @@ public partial class ControlPanelWindow : Window
         else _settings.Backend = TranslationBackendKind.LocalNmt;
 
         UpdateBackendStatusText();
+        UpdateTargetLanguageHint();
         _settingsStore.Save(_settings);
 
         AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Switched translation backend -> {_settings.Backend}");

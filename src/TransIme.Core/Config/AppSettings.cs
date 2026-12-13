@@ -46,6 +46,8 @@ public sealed class AppSettings
     public int CandidateFontSize { get; set; } = 14;             // Candidate bar font size (12..20)
     public int CandidatePageSize { get; set; } = 5;              // Candidates per page (5..9)
     public string FloatingThemeMode { get; set; } = "Light";     // "Light" (default), "Dark", "Auto" (follow Windows theme)
+    public string TargetLanguage { get; set; } = "en";           // Target language for Cloud LLM & Azure: en, ja, ko, fr, de, es, ru
+    public bool HasCompletedOnboarding { get; set; } = false;    // Show 2-step welcome card in Overview until dismissed
     public TranslationTone Tone { get; set; } = TranslationTone.Standard;
     public string GlossaryText { get; set; } = string.Empty;
     public bool EnableOfflineWarmup { get; set; } = true;

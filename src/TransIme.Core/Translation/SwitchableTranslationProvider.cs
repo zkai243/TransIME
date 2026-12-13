@@ -59,7 +59,8 @@ public sealed class SwitchableTranslationProvider : IStreamingTranslationProvide
             TranslationBackendKind.AzureTranslator => $"{settings.AzureEndpoint.Trim()}|{settings.AzureRegion.Trim()}",
             _ => string.Empty
         };
-        string cacheKey = $"{settings.Backend}|{request.Direction}|{settings.Tone}|{endpointTag}|{settings.GlossaryText}|{request.SourceText}";
+        string targetLang = string.IsNullOrWhiteSpace(settings.TargetLanguage) ? "en" : settings.TargetLanguage.Trim().ToLowerInvariant();
+        string cacheKey = $"{settings.Backend}|{request.Direction}|{targetLang}|{settings.Tone}|{endpointTag}|{settings.GlossaryText}|{request.SourceText}";
 
         if (!request.BypassCache && settings.Backend != TranslationBackendKind.Mock && TryGetCached(cacheKey, out string cachedText))
         {
@@ -88,6 +89,7 @@ public sealed class SwitchableTranslationProvider : IStreamingTranslationProvide
         bool usedOfflineFallback = false;
         if (!res.Success &&
             settings.FallbackToLocalNmtOnCloudError &&
+            targetLang == "en" &&
             (settings.Backend == TranslationBackendKind.AzureTranslator || settings.Backend == TranslationBackendKind.OpenAiCompatible) &&
             _localNmtProvider.IsModelAvailable)
         {

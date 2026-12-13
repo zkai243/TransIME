@@ -50,9 +50,10 @@ public sealed class AzureTranslatorProvider : ITranslationProvider, IDisposable
             ? "https://api.cognitive.microsofttranslator.com"
             : settings.AzureEndpoint.Trim().TrimEnd('/');
 
+        string targetLang = string.IsNullOrWhiteSpace(settings.TargetLanguage) ? "en" : settings.TargetLanguage.Trim().ToLowerInvariant();
         string query = request.Direction == TranslationDirection.EnToZh
-            ? "api-version=3.0&from=en&to=zh-Hans"
-            : "api-version=3.0&from=zh-Hans&to=en";
+            ? "api-version=3.0&to=zh-Hans"
+            : $"api-version=3.0&from=zh-Hans&to={Uri.EscapeDataString(targetLang)}";
 
         string url = baseEndpoint.Contains("/translate", StringComparison.OrdinalIgnoreCase)
             ? (baseEndpoint.Contains('?') ? $"{baseEndpoint}&{query}" : $"{baseEndpoint}?{query}")

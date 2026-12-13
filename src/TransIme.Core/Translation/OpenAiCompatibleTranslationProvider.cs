@@ -217,7 +217,39 @@ public sealed class OpenAiCompatibleTranslationProvider : IStreamingTranslationP
 
     private static string BuildSystemPrompt(TranslationDirection direction, AppSettings settings)
     {
-        var sb = new StringBuilder(direction == TranslationDirection.EnToZh ? SystemPromptEnToZh : SystemPromptZhToEn);
+        string basePrompt;
+        if (direction == TranslationDirection.EnToZh)
+        {
+            basePrompt = SystemPromptEnToZh;
+        }
+        else
+        {
+            string targetCode = (settings.TargetLanguage ?? "en").Trim().ToLowerInvariant();
+            if (targetCode == "en" || string.IsNullOrEmpty(targetCode))
+            {
+                basePrompt = SystemPromptZhToEn;
+            }
+            else
+            {
+                string langName = targetCode switch
+                {
+                    "ja" => "Japanese",
+                    "ko" => "Korean",
+                    "fr" => "French",
+                    "de" => "German",
+                    "es" => "Spanish",
+                    "ru" => "Russian",
+                    _ => "English"
+                };
+                basePrompt =
+                    $"You are a professional Chinese-to-{langName} translator. " +
+                    $"Translate the user's Chinese text into natural, idiomatic {langName}. " +
+                    "Preserve numbers, URLs, code snippets, and technical terms accurately. " +
+                    $"Return ONLY the translated {langName} text with no explanations, no quotes, and no markdown.";
+            }
+        }
+
+        var sb = new StringBuilder(basePrompt);
 
         string toneInstruction = settings.Tone switch
         {
