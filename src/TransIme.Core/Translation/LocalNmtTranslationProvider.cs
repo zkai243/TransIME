@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -28,12 +30,126 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
     private string _lastStderrLine = string.Empty;
     private bool _disposed;
 
+    public static string UserModelsRootDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "TransIME",
+        "nmt-models");
+
+    public static readonly (string SubDir, string Label, string Url)[] ModelSpecs =
+    [
+        ("zh_en", "中译英模型", "https://argos-net.com/v1/translate-zh_en-1_9.argosmodel"),
+        ("en_zh", "英译中模型", "https://argos-net.com/v1/translate-en_zh-1_9.argosmodel")
+    ];
+
     public string ProviderName => "本地离线翻译 (内置 CTranslate2)";
+
+    public bool IsBundledModelAvailable => HasCompleteModels(_modelsRootDir);
 
     public bool IsModelAvailable =>
         File.Exists(_workerScriptPath) &&
-        Directory.Exists(Path.Combine(_modelsRootDir, "zh_en")) &&
-        Directory.Exists(Path.Combine(_modelsRootDir, "en_zh"));
+        ResolveActiveModelsRootDir() != null;
+
+    private string? ResolveActiveModelsRootDir()
+    {
+        if (HasCompleteModels(_modelsRootDir)) return _modelsRootDir;
+        string userDir = UserModelsRootDir;
+        if (HasCompleteModels(userDir)) return userDir;
+        return null;
+    }
+
+    private static bool HasCompleteModels(string rootDir)
+    {
+        if (!Directory.Exists(rootDir)) return false;
+        return HasModelBinary(Path.Combine(rootDir, "zh_en")) &&
+               HasModelBinary(Path.Combine(rootDir, "en_zh"));
+    }
+
+    private static bool HasModelBinary(string dir)
+    {
+        if (!Directory.Exists(dir)) return false;
+        try
+        {
+            return Directory.EnumerateFiles(dir, "model.bin", SearchOption.AllDirectories).Any();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task DownloadModelsAsync(IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        string targetRoot = UserModelsRootDir;
+        Directory.CreateDirectory(targetRoot);
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("TransIME-ModelDownloader/1.0");
+
+        for (int i = 0; i < ModelSpecs.Length; i++)
+        {
+            var (subDir, label, url) = ModelSpecs[i];
+            string destSubDir = Path.Combine(targetRoot, subDir);
+            if (HasModelBinary(destSubDir))
+            {
+                progress?.Report($"{label} ({i + 1}/{ModelSpecs.Length}) 已存在，跳过下载。");
+                continue;
+            }
+
+            string partPath = Path.Combine(targetRoot, $"{subDir}.argosmodel.part");
+            progress?.Report($"正在连接并下载{label} ({i + 1}/{ModelSpecs.Length})…");
+
+            using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            {
+                resp.EnsureSuccessStatusCode();
+                long totalBytes = resp.Content.Headers.ContentLength ?? 0;
+
+                await using var netStream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+                await using var fileStream = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+
+                byte[] buffer = new byte[65536];
+                long downloaded = 0;
+                long lastReportTick = 0;
+
+                int read;
+                while ((read = await netStream.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    downloaded += read;
+
+                    long now = Environment.TickCount64;
+                    if (now - lastReportTick >= 200)
+                    {
+                        lastReportTick = now;
+                        double dlMb = downloaded / (1024.0 * 1024.0);
+                        progress?.Report(totalBytes > 0
+                            ? $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {(int)(downloaded * 100 / totalBytes)}%（{dlMb:F1} / {totalBytes / (1024.0 * 1024.0):F1} MB）"
+                            : $"正在下载{label} ({i + 1}/{ModelSpecs.Length})… {dlMb:F1} MB");
+                    }
+                }
+            }
+
+            progress?.Report($"正在解压{label} ({i + 1}/{ModelSpecs.Length})…");
+            Directory.CreateDirectory(destSubDir);
+            await Task.Run(() => ZipFile.ExtractToDirectory(partPath, destSubDir, overwriteFiles: true), cancellationToken);
+            try { File.Delete(partPath); } catch { }
+
+            if (!HasModelBinary(destSubDir))
+            {
+                throw new InvalidDataException($"{label}解压后未找到有效模型文件。");
+            }
+        }
+
+        // Restart worker if needed so it picks up the newly downloaded models root
+        await _ioLock.WaitAsync(cancellationToken);
+        try
+        {
+            RestartWorker();
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
 
     public LocalNmtTranslationProvider(string? baseDirectory = null)
     {
@@ -209,10 +325,13 @@ public sealed class LocalNmtTranslationProvider : ITranslationProvider, IDisposa
             ? bundledPy
             : (File.Exists(fallbackBundledPy) ? fallbackBundledPy : "python");
 
+        string activeModelsRoot = ResolveActiveModelsRootDir()
+            ?? throw new DirectoryNotFoundException("本地离线翻译模型未安装，请在控制台点击「一键下载离线模型」。");
+
         var psi = new ProcessStartInfo
         {
             FileName = pythonExe,
-            Arguments = $"-u \"{_workerScriptPath}\" \"{_modelsRootDir}\"",
+            Arguments = $"-u \"{_workerScriptPath}\" \"{activeModelsRoot}\"",
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardInput = true,

@@ -23,6 +23,7 @@ public partial class ControlPanelWindow : Window
     private readonly MockTranslationProvider _mockProvider;
     private readonly OpenAiCompatibleTranslationProvider _openAiProvider;
     private readonly AzureTranslatorProvider _azureProvider;
+    private readonly LocalNmtTranslationProvider _localNmtProvider;
     private readonly SelectionTranslationService _selectionService;
     private readonly SelectionPopupWindow _selectionPopup;
     private readonly GlobalHotkeyManager _hotkeyManager;
@@ -49,6 +50,7 @@ public partial class ControlPanelWindow : Window
     private string? _latestInstallerName;
     private long _latestInstallerSize;
     private bool _isDownloadingUpdate;
+    private bool _isDownloadingModels;
     private bool _initializing = true;
 
     private static string ResolveCurrentAppVersion()
@@ -61,6 +63,7 @@ public partial class ControlPanelWindow : Window
         MockTranslationProvider mockProvider,
         OpenAiCompatibleTranslationProvider openAiProvider,
         AzureTranslatorProvider azureProvider,
+        LocalNmtTranslationProvider localNmtProvider,
         SelectionTranslationService selectionService,
         SelectionPopupWindow selectionPopup,
         GlobalHotkeyManager hotkeyManager,
@@ -76,6 +79,7 @@ public partial class ControlPanelWindow : Window
         _mockProvider = mockProvider;
         _openAiProvider = openAiProvider;
         _azureProvider = azureProvider;
+        _localNmtProvider = localNmtProvider;
         _selectionService = selectionService;
         _selectionPopup = selectionPopup;
         _hotkeyManager = hotkeyManager;
@@ -185,7 +189,68 @@ public partial class ControlPanelWindow : Window
         UpdateMirrorCheckBox.IsChecked = _settings.EnableUpdateMirror;
         SelectCurrentHotkeyInCombos();
         UpdateKeyStatusText();
+        UpdateOfflineModelStatusUi();
         RefreshHistoryList();
+    }
+
+    private void UpdateOfflineModelStatusUi()
+    {
+        if (_localNmtProvider.IsModelAvailable)
+        {
+            OfflineModelStatusText.Text = _localNmtProvider.IsBundledModelAvailable
+                ? "已就绪（完整版内置 · 双向 CTranslate2 离线模型，免联网约 60 ms / 句）"
+                : $"已就绪（已按需下载至用户目录 · {LocalNmtTranslationProvider.UserModelsRootDir}）";
+            DownloadOfflineModelButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            OfflineModelStatusText.Text = "当前为轻量版（未内置离线模型，约 115 MB）。可直接配置云端 API，或点击右侧按需一键下载离线模型。";
+            DownloadOfflineModelButton.Content = "一键下载离线模型";
+            DownloadOfflineModelButton.IsEnabled = !_isDownloadingModels;
+            DownloadOfflineModelButton.Visibility = Visibility.Visible;
+        }
+    }
+
+    private async void DownloadOfflineModel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isDownloadingModels) return;
+        _isDownloadingModels = true;
+        DownloadOfflineModelButton.IsEnabled = false;
+        DownloadOfflineModelButton.Content = "下载中…";
+        OfflineModelStatusText.Text = "正在准备下载双向离线翻译模型…";
+
+        var progress = new Progress<string>(msg => OfflineModelStatusText.Text = msg);
+        try
+        {
+            await _localNmtProvider.DownloadModelsAsync(progress, CancellationToken.None);
+            _settings.Backend = TranslationBackendKind.LocalNmt;
+            _settingsStore.Save(_settings);
+
+            _initializing = true;
+            BackendLocalNmtRadio.IsChecked = true;
+            BackendAzureRadio.IsChecked = false;
+            BackendCloudRadio.IsChecked = false;
+            BackendMockRadio.IsChecked = false;
+            MockModesPanel.IsEnabled = false;
+            _initializing = false;
+
+            UpdateBackendStatusText();
+            UpdateOfflineModelStatusUi();
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] Downloaded on-demand offline NMT models to {LocalNmtTranslationProvider.UserModelsRootDir}");
+
+            _ = Task.Run(() => _localNmtProvider.WarmupAsync());
+        }
+        catch (Exception ex)
+        {
+            OfflineModelStatusText.Text = $"离线模型下载失败：{ex.Message}（可稍后重试或先使用云端 API）";
+            DownloadOfflineModelButton.Content = "重试下载";
+            DownloadOfflineModelButton.IsEnabled = true;
+            AppendLog($"[{DateTime.Now:HH:mm:ss.fff}] On-demand NMT model download failed: {ex.Message}");
+        }
+        finally
+        {
+            _isDownloadingModels = false;
+        }
     }
 
     private void InitHotkeySelectors()
@@ -609,6 +674,11 @@ public partial class ControlPanelWindow : Window
                 string? installerName = null;
                 long installerSize = 0;
 
+                bool preferLiteAsset = !_localNmtProvider.IsBundledModelAvailable;
+                string? fallbackInstallerUrl = null;
+                string? fallbackInstallerName = null;
+                long fallbackInstallerSize = 0;
+
                 if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var asset in assetsProp.EnumerateArray())
@@ -618,12 +688,30 @@ public partial class ControlPanelWindow : Window
                             name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
                             asset.TryGetProperty("browser_download_url", out var dlUrlProp))
                         {
-                            installerUrl = dlUrlProp.GetString();
-                            installerName = name;
-                            installerSize = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long bytes) ? bytes : 0;
-                            break;
+                            bool isLiteName = name.Contains("-Lite-", StringComparison.OrdinalIgnoreCase);
+                            long szBytes = asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out long bytes) ? bytes : 0;
+                            if (isLiteName == preferLiteAsset)
+                            {
+                                installerUrl = dlUrlProp.GetString();
+                                installerName = name;
+                                installerSize = szBytes;
+                                break;
+                            }
+                            if (fallbackInstallerUrl == null)
+                            {
+                                fallbackInstallerUrl = dlUrlProp.GetString();
+                                fallbackInstallerName = name;
+                                fallbackInstallerSize = szBytes;
+                            }
                         }
                     }
+                }
+
+                if (installerUrl == null && fallbackInstallerUrl != null)
+                {
+                    installerUrl = fallbackInstallerUrl;
+                    installerName = fallbackInstallerName;
+                    installerSize = fallbackInstallerSize;
                 }
 
                 return new ReleaseLookupInfo(latestTag, releaseName, releaseBody, htmlUrl, installerUrl, installerName, installerSize);
@@ -650,7 +738,8 @@ public partial class ControlPanelWindow : Window
                 {
                     string tag = match.Groups[1].Value.Trim();
                     string body = match.Groups[2].Value.Trim();
-                    string installerName = $"TransIME-Setup-{tag}-win-x64.exe";
+                    string editionSuffix = _localNmtProvider.IsBundledModelAvailable ? "" : "-Lite";
+                    string installerName = $"TransIME-Setup-{tag}{editionSuffix}-win-x64.exe";
                     string installerUrl = $"https://github.com/zkai243/TransIME/releases/download/{tag}/{installerName}";
                     string htmlUrl = $"https://github.com/zkai243/TransIME/releases/tag/{tag}";
                     return new ReleaseLookupInfo(tag, $"TransIME {tag}", body, htmlUrl, installerUrl, installerName, 0);

@@ -1,5 +1,6 @@
 ﻿param(
-    [string]$Version = "v1.0.0"
+    [string]$Version = "v1.0.0",
+    [switch]$Lite
 )
 
 $ErrorActionPreference = "Stop"
@@ -7,8 +8,9 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $version = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
 $verNum = $version.TrimStart("v")
+$editionSuffix = if ($Lite) { "-Lite" } else { "" }
 $releaseRoot = Join-Path $root "release"
-$pkgName = "TransIME-$version-win-x64"
+$pkgName = "TransIME-$version$editionSuffix-win-x64"
 $pkgDir = Join-Path $releaseRoot $pkgName
 $zipPath = Join-Path $releaseRoot "$pkgName.zip"
 
@@ -46,12 +48,11 @@ $gpp = Resolve-ToolPath "g++.exe" $mingwCandidates
 $windres = Resolve-ToolPath "windres.exe" $mingwCandidates
 $dotnet = Resolve-ToolPath "dotnet.exe" @("$env:USERPROFILE\.dotnet", "$env:ProgramFiles\dotnet")
 
-Write-Host "=== 1. Cleaning previous release directory ===" -ForegroundColor Cyan
+Write-Host "=== 1. Cleaning target release directory ($pkgName) ===" -ForegroundColor Cyan
 Stop-Process -Name "TransIme.Host" -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
-if (Test-Path $releaseRoot) {
-    Get-ChildItem -Path $releaseRoot -Filter "TransIME-*" | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-}
+if (Test-Path $pkgDir) { Remove-Item -Path $pkgDir -Recurse -Force -ErrorAction SilentlyContinue }
+if (Test-Path $zipPath) { Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 
 Write-Host "=== 2. Building Release Native UIA + .NET Host ===" -ForegroundColor Cyan
@@ -99,6 +100,12 @@ Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") -Destination $pkgDir -Force
 
 # Remove PDB debug symbols to keep release lean
 Get-ChildItem $pkgDir -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+
+if ($Lite) {
+    Write-Host "=== Lite Edition: stripping bundled offline NMT models (available for on-demand download in-app) ===" -ForegroundColor Yellow
+    $nmtModelsInPkg = Join-Path $pkgDir "nmt-models"
+    if (Test-Path $nmtModelsInPkg) { Remove-Item $nmtModelsInPkg -Recurse -Force }
+}
 
 Write-Host "=== 3. Bundling Slimmed Portable Python + CTranslate2 + SentencePiece ===" -ForegroundColor Cyan
 $srcSite = Resolve-PythonSitePackages
@@ -334,18 +341,27 @@ TransIME $version — Windows 中文整句译英输入法与英汉划词工具
 "@
 Set-Content -Path (Join-Path $pkgDir "使用说明.txt") -Value $guideTxt -Encoding UTF8
 
-Write-Host "=== 5. Smoke-Testing Slimmed Portable Python Offline NMT (ZH->EN + EN->ZH) ===" -ForegroundColor Cyan
-$prevOutEnc = $OutputEncoding
-$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$testInput = @(
-    '{"id":1,"dir":"zh2en","text":"你好，欢迎使用离线翻译输入法。"}',
-    '{"id":2,"dir":"en2zh","text":"Welcome to Windows 11 Pro and OpenAI API v3."}'
-) -join "`n"
-$nmtOut = $testInput | & (Join-Path $pyEmbedDir "python.exe") -u (Join-Path $pkgDir "nmt\nmt_worker.py") (Join-Path $pkgDir "nmt-models")
-$OutputEncoding = $prevOutEnc
-Write-Host "Portable NMT smoke test output:`n$nmtOut" -ForegroundColor Green
-if (($nmtOut | Out-String) -notmatch '"id": 2, "ok": true') {
-    throw "Bundled slimmed portable Python NMT smoke test failed!"
+if ($Lite) {
+    Write-Host "=== 5. Smoke-Testing Lite Portable Python Runtime (ctranslate2 + sentencepiece import) ===" -ForegroundColor Cyan
+    $liteCheck = & (Join-Path $pyEmbedDir "python.exe") -c "import ctranslate2, sentencepiece; print('LITE_NMT_RUNTIME_OK')"
+    Write-Host "Lite runtime check: $liteCheck" -ForegroundColor Green
+    if (($liteCheck | Out-String) -notmatch 'LITE_NMT_RUNTIME_OK') {
+        throw "Lite portable Python NMT runtime smoke test failed!"
+    }
+} else {
+    Write-Host "=== 5. Smoke-Testing Slimmed Portable Python Offline NMT (ZH->EN + EN->ZH) ===" -ForegroundColor Cyan
+    $prevOutEnc = $OutputEncoding
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $testInput = @(
+        '{"id":1,"dir":"zh2en","text":"你好，欢迎使用离线翻译输入法。"}',
+        '{"id":2,"dir":"en2zh","text":"Welcome to Windows 11 Pro and OpenAI API v3."}'
+    ) -join "`n"
+    $nmtOut = $testInput | & (Join-Path $pyEmbedDir "python.exe") -u (Join-Path $pkgDir "nmt\nmt_worker.py") (Join-Path $pkgDir "nmt-models")
+    $OutputEncoding = $prevOutEnc
+    Write-Host "Portable NMT smoke test output:`n$nmtOut" -ForegroundColor Green
+    if (($nmtOut | Out-String) -notmatch '"id": 2, "ok": true') {
+        throw "Bundled slimmed portable Python NMT smoke test failed!"
+    }
 }
 
 Write-Host "=== 6. Compressing Release ZIP ($zipPath) ===" -ForegroundColor Cyan

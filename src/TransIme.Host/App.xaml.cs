@@ -144,6 +144,7 @@ public partial class App : System.Windows.Application
             _mockTranslator,
             _openAiTranslator,
             _azureTranslator,
+            _localNmtTranslator,
             _selectionService,
             _selectionPopup,
             _hotkeyManager,

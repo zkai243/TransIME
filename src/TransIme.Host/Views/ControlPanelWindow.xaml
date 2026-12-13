@@ -963,6 +963,19 @@
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" x:Name="DownloadOfflineModelButton"
+                                        Content="一键下载离线模型" Style="{StaticResource AccentButton}"
+                                        VerticalAlignment="Center" Visibility="Collapsed"
+                                        Click="DownloadOfflineModel_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="本地离线翻译模型（中译英 + 英译中）" Style="{StaticResource CardTitle}"/>
+                                    <TextBlock x:Name="OfflineModelStatusText" Style="{StaticResource Hint}" Margin="0,3,16,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Border Style="{StaticResource CardDivider}"/>
+
                             <CheckBox x:Name="OfflineWarmupCheckBox" Style="{StaticResource ToggleSwitch}"
                                       Checked="TranslationBehaviorChanged" Unchecked="TranslationBehaviorChanged">
                                 <StackPanel>

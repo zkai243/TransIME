@@ -42,10 +42,10 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.0.10` is Out!**
-> - **Apple-Style UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into clean macOS System Settings categories with live candidate bar preview, input placeholders, Apple-styled tray menu, crisp HiDPI icons, and live Light / Dark / Follow System hot-switching.
-> - **SSE Streaming, Idle RAM Reclaim & Leaner Installer**: OpenAI-compatible LLMs stream live into the floating preview; offline NMT reclaims RAM after 15 min idle; installer upgraded to `lzma2/ultra64` with stripped native DLLs and slimmed Python runtime.
-> - **Smarter In-App Updater**: Displays GitHub Release changelogs before updating, lets users choose Update / Remind Later / Skip Version (with highlighted mandatory prompts for critical bugfixes), and falls back to `ghfast.top` mirror when GitHub API is unreachable.
+> **🎉 TransIME `v1.0.11` is Out!**
+> - **New Lite Edition & One-Click On-Demand Model Download**: Significantly smaller Lite installer & portable ZIP without bundled offline NMT models — use cloud LLMs immediately or click once inside Settings to download offline models to `%LocalAppData%` with zero admin prompts.
+> - **Apple-Style UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into clean macOS System Settings categories with live candidate bar preview, input placeholders, Apple-styled tray menu, and live Light / Dark / Follow System hot-switching.
+> - **SSE Streaming & Smarter In-App Updater**: OpenAI-compatible LLMs stream live into the floating preview; updater shows release changelogs, respects Skip Version for optional releases (while highlighting critical bugfixes), and matches Full vs. Lite packages automatically.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -56,8 +56,9 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Installer (Recommended)** | `TransIME-Setup-v1.0.10-win-x64.exe` | Registers the native Windows TSF IME automatically, enables startup by default, and preserves settings on upgrade |
-| **Portable ZIP** | `TransIME-v1.0.10-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Full Offline Installer (Recommended)** | `TransIME-Setup-v1.0.11-win-x64.exe` | Includes bundled bidirectional offline NMT models for instant offline translation, registers TSF IME automatically |
+| **Lite Installer (Compact)** | `TransIME-Setup-v1.0.11-Lite-win-x64.exe` | Compact download without offline models; use cloud LLMs or download offline models on demand inside Settings |
+| **Portable ZIP (Full / Lite)** | `TransIME-v1.0.11-win-x64.zip` / `TransIME-v1.0.11-Lite-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 

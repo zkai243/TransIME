@@ -187,26 +187,21 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-all.ps1
 
-      - name: Package portable ZIP release
+      - name: Package portable ZIP releases (Full + Lite)
         shell: pwsh
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
           # Match package-release.ps1 to the runner's Python 3.12.10 and release tag (keep UTF-8 BOM for Windows PowerShell 5.1)
           $pkgScript = Get-Content .\scripts\package-release.ps1 -Raw -Encoding UTF8
-          $pkgScript = $pkgScript -replace '\$version = "v[^"]+"', ('$version = "' + $tag + '"')
           $pkgScript = $pkgScript -replace '\$pyVerTag = "[^"]+"', '$pyVerTag = "3.12.10"'
           Set-Content -Path .\scripts\package-release.ps1 -Value $pkgScript -Encoding utf8BOM
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1 -Version $tag
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-release.ps1 -Version $tag -Lite
 
-      - name: Build Inno Setup single-file installer
+      - name: Build Inno Setup single-file installers (Full + Lite)
         shell: pwsh
         run: |
           $cleanVer = "${{ steps.ver.outputs.clean }}"
-          $iss = Get-Content .\installer\TransIME.iss -Raw -Encoding UTF8
-          $iss = $iss -replace '#define MyAppVersion "[^"]+"', ('#define MyAppVersion "' + $cleanVer + '"')
-          $iss = $iss -replace '#define SourceDir "\.\.\\release\\TransIME-v[^"]+-win-x64"', ('#define SourceDir "..\release\TransIME-v' + $cleanVer + '-win-x64"')
-          Set-Content -Path .\installer\TransIME.iss -Value $iss -Encoding utf8BOM
-
           $isccCandidates = @(
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
@@ -219,8 +214,10 @@ jobs:
           }
           if (-not $iscc) { throw "ISCC.exe (Inno Setup 6) not found" }
           Write-Host "Using Inno Setup: $iscc"
-          & $iscc .\installer\TransIME.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed" }
+          & $iscc "/DMyAppVersion=$cleanVer" "/DMyEditionSuffix=" .\installer\TransIME.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup Full build failed" }
+          & $iscc "/DMyAppVersion=$cleanVer" "/DMyEditionSuffix=-Lite" .\installer\TransIME.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup Lite build failed" }
           Get-ChildItem .\release\*.exe, .\release\*.zip | Format-Table Name, @{Label="SizeMB"; Expression={[math]::Round($_.Length / 1MB, 1)}}
 
       - name: Upload assets to GitHub Release
@@ -231,8 +228,11 @@ jobs:
           $tag = "${{ steps.ver.outputs.tag }}"
           $setupExe = "release\TransIME-Setup-$tag-win-x64.exe"
           $portableZip = "release\TransIME-$tag-win-x64.zip"
-          if (-not (Test-Path $setupExe)) { throw "Missing $setupExe" }
-          if (-not (Test-Path $portableZip)) { throw "Missing $portableZip" }
+          $setupLiteExe = "release\TransIME-Setup-$tag-Lite-win-x64.exe"
+          $portableLiteZip = "release\TransIME-$tag-Lite-win-x64.zip"
+          foreach ($f in @($setupExe, $portableZip, $setupLiteExe, $portableLiteZip)) {
+            if (-not (Test-Path $f)) { throw "Missing $f" }
+          }
 
           $notesFile = "release\release-notes-$tag.md"
           $hasNotes = $false
@@ -259,5 +259,5 @@ jobs:
             gh release edit $tag -R "${{ github.repository }}" --notes-file $notesFile
           }
 
-          gh release upload $tag $setupExe $portableZip -R "${{ github.repository }}" --clobber
-          Write-Host "Uploaded release assets to $tag successfully!"
+          gh release upload $tag $setupExe $portableZip $setupLiteExe $portableLiteZip -R "${{ github.repository }}" --clobber
+          Write-Host "Uploaded Full + Lite release assets to $tag successfully!"

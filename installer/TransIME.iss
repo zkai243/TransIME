@@ -3,9 +3,12 @@
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.0"
 #endif
+#ifndef MyEditionSuffix
+  #define MyEditionSuffix ""
+#endif
 #define MyAppPublisher "TransIME Open Source"
 #define MyAppExeName "TransIme.Host.exe"
-#define SourceDir "..\release\TransIME-v" + MyAppVersion + "-win-x64"
+#define SourceDir "..\release\TransIME-v" + MyAppVersion + MyEditionSuffix + "-win-x64"
 
 [Setup]
 AppId={{7F4B2C91-5E8A-4D3B-9C12-6A7E8F90B101}
@@ -20,7 +23,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 CloseApplications=no
 OutputDir=..\release
-OutputBaseFilename=TransIME-Setup-v{#MyAppVersion}-win-x64
+OutputBaseFilename=TransIME-Setup-v{#MyAppVersion}{#MyEditionSuffix}-win-x64
 SetupIconFile=..\assets\transime.ico
 UninstallDisplayIcon={app}\transime.ico
 Compression=lzma2/ultra64
