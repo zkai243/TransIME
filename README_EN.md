@@ -38,7 +38,7 @@
 ---
 
 <p align="center">
-  <img src="assets/transime-demo.gif" alt="TransIME Demo — Bidirectional Chinese–English IME & Global Selection Translation" width="880" />
+  <img src="assets/transime-demo-en.gif" alt="TransIME Demo — Bidirectional Chinese–English IME & Global Selection Translation" width="880" />
 </p>
 
 > [!TIP]
