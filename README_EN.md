@@ -44,7 +44,7 @@
 > [!TIP]
 > **🎉 TransIME `v1.0.12` is Out!**
 > - **New Lite Edition & One-Click On-Demand Model Download**: Significantly smaller Lite installer & portable ZIP without bundled offline NMT models — use cloud LLMs immediately or click once inside Settings to download offline models to `%LocalAppData%` with zero admin prompts.
-> - **Apple-Style UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into clean macOS System Settings categories with live candidate bar preview, input placeholders, Apple-styled tray menu, and live Light / Dark / Follow System hot-switching.
+> - **Refreshed UI, Crisp HiDPI Icon & 7-Tab Settings**: Reorganized settings into 7 clean categories with live candidate bar preview, input placeholders, modern tray menu, and live Light / Dark / Follow System hot-switching.
 > - **SSE Streaming & Smarter In-App Updater**: OpenAI-compatible LLMs stream live into the floating preview; updater shows release changelogs, respects Skip Version for optional releases (while highlighting critical bugfixes), and matches Full vs. Lite packages automatically.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
@@ -102,7 +102,7 @@ After installation, press **`Win + Space`** and select **TransIME** to start typ
     <td width="50%" valign="top">
       <h3>🛡️ Stability, Privacy & Customization</h3>
       <ul>
-        <li><strong>Apple-Style Non-Activating UI</strong>: Unified macOS / iOS Light &amp; Dark design across Control Panel, candidate bar, lookup popover, and tray icon with live Windows theme sync, horizontal/vertical layouts, and <code>PerMonitorV2</code> multi-DPI tracking.</li>
+        <li><strong>Refreshed Non-Activating UI</strong>: Unified modern Light &amp; Dark design across Control Panel, candidate bar, lookup popover, and tray icon with live Windows theme sync, horizontal/vertical layouts, and <code>PerMonitorV2</code> multi-DPI tracking.</li>
         <li><strong>Dual Password-Field Bypass</strong>: Automatically bypasses both Win32 <code>ES_PASSWORD</code> and modern TSF <code>IS_PASSWORD/IS_PRIVATE/PIN</code> fields inside the target process.</li>
         <li><strong>Secure & UWP-Ready</strong>: API keys encrypted with Windows <strong>DPAPI</strong>; Named Pipe ACL supports UWP/AppContainer apps; built-in GitHub release update checker.</li>
       </ul>
