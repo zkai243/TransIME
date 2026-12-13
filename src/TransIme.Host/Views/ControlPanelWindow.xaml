@@ -551,7 +551,7 @@
                                                 <Ellipse Width="7.5" Height="7.5" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"/>
                                                 <TextBlock Text="本地神经引擎待命" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,0,0,0"/>
                                             </StackPanel>
-                                            <TextBlock Text="v1.0.7 · 开源版" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="0,4,0,0"/>
+                                            <TextBlock Text="v1.0.8 · 开源版" FontSize="11" Foreground="{DynamicResource TextTertiaryBrush}" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </Border>
                                     <StackPanel IsItemsHost="True"/>
