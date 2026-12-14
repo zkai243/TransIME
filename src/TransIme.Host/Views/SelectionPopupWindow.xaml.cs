@@ -148,7 +148,13 @@ public partial class SelectionPopupWindow : Window
         StarButton.Visibility = Visibility.Collapsed;
         SpeakButton.Visibility = Visibility.Collapsed;
         ResultText.Text = "正在查询译文…";
-        MetaText.Text = method == CaptureMethod.UiAutomation ? "取文：UI Automation" : "取文：安全剪贴板回退";
+        MetaText.Text = method switch
+        {
+            CaptureMethod.UiAutomation => "取文：UI Automation",
+            CaptureMethod.ClipboardFallback => "取文：安全剪贴板回退",
+            CaptureMethod.ScreenshotOcr => "取文：截图识别 (OCR)",
+            _ => "翻译中…"
+        };
         ReplaceButton.Visibility = Visibility.Collapsed;
         CopyButton.Visibility = Visibility.Collapsed;
 
@@ -220,10 +226,13 @@ public partial class SelectionPopupWindow : Window
         {
             CaptureMethod.UiAutomation => "取文：UI Automation（未动剪贴板）",
             CaptureMethod.ClipboardFallback => "取文：安全剪贴板回退",
+            CaptureMethod.ScreenshotOcr => "取文：截图识别 (OCR)",
             _ => "英汉划词"
         };
 
-        bool canReplace = result.Success && method != CaptureMethod.None && (_enableReplaceAccessor?.Invoke() ?? true);
+        bool canReplace = result.Success &&
+                          method is CaptureMethod.UiAutomation or CaptureMethod.ClipboardFallback &&
+                          (_enableReplaceAccessor?.Invoke() ?? true);
         ReplaceButton.Visibility = canReplace ? Visibility.Visible : Visibility.Collapsed;
         CopyButton.Visibility = result.Success ? Visibility.Visible : Visibility.Collapsed;
         ShowAt(anchorX, anchorY, canReplace);
@@ -234,15 +243,15 @@ public partial class SelectionPopupWindow : Window
         }
     }
 
-    public void ShowCaptureError(string message, int anchorX, int anchorY)
+    public void ShowCaptureError(string message, int anchorX, int anchorY, bool isScreenshotOcr = false)
     {
         ApplyCurrentTheme();
         _latestSource = string.Empty;
         _latestTranslation = string.Empty;
         _latestReplaceText = string.Empty;
         _latestSpeakText = string.Empty;
-        SourceText.Text = "划词取文提示";
-        EngineBadge.Text = "未取到文本";
+        SourceText.Text = isScreenshotOcr ? "截图识别提示" : "划词取文提示";
+        EngineBadge.Text = isScreenshotOcr ? "未识别到文字" : "未取到文本";
         PhoneticText.Visibility = Visibility.Collapsed;
         StarButton.Visibility = Visibility.Collapsed;
         SpeakButton.Visibility = Visibility.Collapsed;

@@ -99,8 +99,11 @@ public sealed class SelectionTranslationService
         }
 
         // 2. Phrases, sentences, or OOV words -> EN-to-ZH cloud/mock translation provider
+        // Normalize ALL-CAPS headings (e.g. scanned certificates / PDF titles) so NMT and Azure
+        // translate them cleanly instead of treating uppercase words as untranslatable acronyms.
+        string textForTranslation = OcrTextProcessor.NormalizeAllCapsForTranslation(trimmed);
         long reqId = Interlocked.Increment(ref _nextRequestId);
-        var req = new TranslationRequest(reqId, trimmed, ContextVersion: 0, TranslationDirection.EnToZh);
+        var req = new TranslationRequest(reqId, textForTranslation, ContextVersion: 0, TranslationDirection.EnToZh);
         var res = await _translator.TranslateAsync(req, cancellationToken);
 
         if (!res.Success)

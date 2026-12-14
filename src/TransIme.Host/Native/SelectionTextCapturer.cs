@@ -12,7 +12,8 @@ public enum CaptureMethod
 {
     None,
     UiAutomation,
-    ClipboardFallback
+    ClipboardFallback,
+    ScreenshotOcr
 }
 
 public sealed record SelectionCaptureResult(

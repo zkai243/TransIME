@@ -42,9 +42,9 @@
 </p>
 
 > [!TIP]
-> **🎉 TransIME `v1.1.0` is Out!**
-> - **Hotkey Screenshot Translation (Zero-Bloat Native OCR)**: Press `Ctrl + Alt + S` (customizable via direct key recorder) to snip any region across multiple monitors; uses built-in Windows 10/11 offline OCR + your active translation engine with copy, TTS, vocabulary starring, and history.
-> - **Direct Key-Press Hotkey Recorder & First-Launch Guide**: Click and press any key combo directly to customize shortcuts; includes a dismissible 2-step onboarding card and one-click IME registration repair.
+> **🎉 TransIME `v1.1.1` is Out!**
+> - **Major Screenshot OCR Accuracy & Translation Upgrade**: Added 2×/3× bicubic upscaling with background-matched quiet-zone padding, multi-engine (`en-US` + `zh-Hans`) ECDICT-assisted scoring, adaptive contrast/grayscale retry for scans & dark mode, smart wrapped-line merging, and ALL-CAPS heading normalization.
+> - **Direct Key-Press Hotkey Recorder & First-Launch Guide**: Click and press any key combo directly to customize translation, selection, or screenshot (`Ctrl + Alt + S`) shortcuts; includes a dismissible 2-step onboarding card and one-click IME registration repair.
 > - **Multi-Language Cloud Translation & Lite Edition**: Translate Chinese into English, Japanese, Korean, French, German, Spanish, or Russian via Cloud LLMs / Azure; compact Lite installer supports cancellable one-click on-demand offline model download.
 > - 👉 Full release history: [CHANGELOG.md](CHANGELOG.md)
 
@@ -56,9 +56,9 @@ Download the latest release from [**GitHub Releases**](https://github.com/zkai24
 
 | Package | Filename | Notes |
 | :--- | :--- | :--- |
-| **Full Offline Installer (Recommended)** | `TransIME-Setup-v1.1.0-win-x64.exe` | Includes bundled bidirectional offline NMT models for instant offline translation, registers TSF IME automatically |
-| **Lite Installer (Compact)** | `TransIME-Setup-v1.1.0-Lite-win-x64.exe` | Compact download without offline models; use cloud LLMs or download offline models on demand inside Settings |
-| **Portable ZIP (Full / Lite)** | `TransIME-v1.1.0-win-x64.zip` / `TransIME-v1.1.0-Lite-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
+| **Full Offline Installer (Recommended)** | `TransIME-Setup-v1.1.1-win-x64.exe` | Includes bundled bidirectional offline NMT models for instant offline translation, registers TSF IME automatically |
+| **Lite Installer (Compact)** | `TransIME-Setup-v1.1.1-Lite-win-x64.exe` | Compact download without offline models; use cloud LLMs or download offline models on demand inside Settings |
+| **Portable ZIP (Full / Lite)** | `TransIME-v1.1.1-win-x64.zip` / `TransIME-v1.1.1-Lite-win-x64.zip` | Extract and run (includes register/unregister PowerShell scripts) |
 
 After installation, press **`Win + Space`** and select **TransIME** to start typing.
 

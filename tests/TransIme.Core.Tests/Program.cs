@@ -64,6 +64,7 @@ internal static class Program
             ("35. V094Optimizations_EcdictStemsAndAtomicSwap_HistoryMultiEntryUnstar_AndAtomicSaves", TestV094OptimizationsAsync, false),
             ("36. V100PreReleaseAudit_GlossaryDollarSign_AcronymNaming_InvalidJsonResilience_AndAzureRetryAfter", TestV100PreReleaseAuditAsync, false),
             ("37. V104PagingEnhancements_CommaPeriodPaging_AndVerticalLeftRightPaging", TestV104PagingEnhancementsAsync, false),
+            ("38. ScreenshotOcrTextProcessor_MergesWrappedLines_ScoresLanguages_AndNormalizesAllCaps", TestScreenshotOcrTextProcessorAsync, false),
         };
 
         int passed = 0;
@@ -1731,6 +1732,121 @@ internal static class Program
         Require(rightBracket.ShouldCommit && rightBracket.CommitText == "好",
             $"Expected ']' on '你好' to commit last char '好', got '{rightBracket.CommitText}'");
         return Task.CompletedTask;
+    }
+
+    private static async Task TestScreenshotOcrTextProcessorAsync()
+    {
+        // 1. Wrapped multi-line certificate heading merges cleanly, while smaller key-value line breaks onto new line
+        var certLines = new OcrLineInfo[]
+        {
+            new("OCCUPATIONAL HEALTH AND SAFETY", 32, 50, 860, 42),
+            new("MANAGEMENT SYSTEM CERTIFICATE", 45, 140, 845, 42),
+            new("CERTIFICATE NO:103925S0003R0S", 180, 210, 460, 24)
+        };
+        string mergedCert = OcrTextProcessor.MergeOcrLines(certLines);
+        string[] mergedParts = mergedCert.Replace("\r\n", "\n").Split('\n');
+        Require(mergedParts.Length == 2, $"Expected 2 logical lines after merge, got {mergedParts.Length}: '{mergedCert}'");
+        Require(mergedParts[0] == "OCCUPATIONAL HEALTH AND SAFETY MANAGEMENT SYSTEM CERTIFICATE",
+            $"Expected wrapped title lines merged, got '{mergedParts[0]}'");
+        Require(mergedParts[1] == "CERTIFICATE NO:103925S0003R0S",
+            $"Expected smaller key-value line preserved on separate line, got '{mergedParts[1]}'");
+
+        // 2. Paragraph break, bullet list, hyphenation, and CJK line joining
+        string dehyphen = OcrTextProcessor.MergeOcrLines([
+            new OcrLineInfo("Quality manage-", 0, 0, 200, 20),
+            new OcrLineInfo("ment system", 0, 26, 180, 20)
+        ]);
+        Require(dehyphen == "Quality management system", $"Expected de-hyphenation, got '{dehyphen}'");
+
+        string cjkMerged = OcrTextProcessor.MergeOcrLines([
+            new OcrLineInfo("职 业 健 康 安 全", 0, 0, 200, 24),
+            new OcrLineInfo("管 理 体 系 证 书", 0, 32, 200, 24)
+        ]);
+        Require(cjkMerged == "职业健康安全管理体系证书", $"Expected CJK spaces cleaned and lines merged, got '{cjkMerged}'");
+
+        string bulletKept = OcrTextProcessor.MergeOcrLines([
+            new OcrLineInfo("First item", 0, 0, 120, 20),
+            new OcrLineInfo("• Second item", 0, 24, 140, 20)
+        ]);
+        Require(bulletKept.Contains('\n'), $"Expected bullet list item on new line, got '{bulletKept}'");
+
+        // 3. Engine/candidate scoring: clean en-US beats garbled zh-Hans "(XEIJPATIONAL" with AND without dictionary
+        var miniDict = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "occupational", "health", "and", "safety", "management", "system", "certificate"
+        };
+        const string cleanEn = "OCCUPATIONAL HEALTH AND SAFETY MANAGEMENT SYSTEM CERTIFICATE";
+        const string garbledZh = "(XEIJPATIONAL HEALTH AND SAFETY MANAGEMENT SYSTEM CERTIFICATE";
+
+        double enWithDict = OcrTextProcessor.ScoreCandidate(cleanEn, "en-US", miniDict.Contains);
+        double zhWithDict = OcrTextProcessor.ScoreCandidate(garbledZh, "zh-Hans-CN", miniDict.Contains);
+        Require(enWithDict > zhWithDict + 30.0,
+            $"Expected clean en-US ({enWithDict:F1}) to decisively beat garbled zh-Hans ({zhWithDict:F1})");
+
+        double enNoDict = OcrTextProcessor.ScoreCandidate(cleanEn, "en-US");
+        double zhNoDict = OcrTextProcessor.ScoreCandidate(garbledZh, "zh-Hans-CN");
+        Require(enNoDict > zhNoDict + 20.0,
+            $"Expected clean en-US ({enNoDict:F1}) to beat garbled zh-Hans ({zhNoDict:F1}) even without dictionary");
+
+        // Isolated CJK hallucination ("口CCUPATIONAL") must lose to clean en-US
+        double hallucinatedCjk = OcrTextProcessor.ScoreCandidate("口CCUPATIONAL HEALTH AND SAFETY", "zh-Hans-CN", miniDict.Contains);
+        double cleanShortEn = OcrTextProcessor.ScoreCandidate("OCCUPATIONAL HEALTH AND SAFETY", "en-US", miniDict.Contains);
+        Require(cleanShortEn > hallucinatedCjk,
+            $"Expected clean en-US ({cleanShortEn:F1}) to beat isolated CJK hallucination ({hallucinatedCjk:F1})");
+
+        // Pure Chinese and mixed CJK+EN must still pick zh-Hans over en-US
+        double pureZh = OcrTextProcessor.ScoreCandidate("职业健康安全管理体系证书", "zh-Hans-CN", miniDict.Contains);
+        double enOnZh = OcrTextProcessor.ScoreCandidate("lH| R#A T2M", "en-US", miniDict.Contains);
+        Require(pureZh > enOnZh + 40.0, $"Expected zh-Hans ({pureZh:F1}) to beat en-US gibberish ({enOnZh:F1}) on Chinese text");
+
+        double mixedZh = OcrTextProcessor.ScoreCandidate("ISO 45001 职业健康安全管理体系", "zh-Hans-CN", miniDict.Contains);
+        double mixedEn = OcrTextProcessor.ScoreCandidate("ISO 45001 1H3M T2A", "en-US", miniDict.Contains);
+        Require(mixedZh > mixedEn + 30.0, $"Expected zh-Hans ({mixedZh:F1}) to win on mixed CJK+EN ({mixedEn:F1})");
+
+        // 4. Retry trigger detection
+        Require(OcrTextProcessor.NeedsEnhancedRetry(garbledZh, miniDict.Contains),
+            "Garbled '(XEIJPATIONAL...' must trigger enhanced grayscale retry");
+        Require(!OcrTextProcessor.NeedsEnhancedRetry(cleanEn, miniDict.Contains),
+            "Clean dictionary-verified English must NOT need retry");
+        Require(!OcrTextProcessor.NeedsEnhancedRetry("Occupational health (and safety)", miniDict.Contains),
+            "Balanced multi-word parentheticals must NOT falsely trigger retry");
+
+        // 5. ALL-CAPS normalization for translation (preserves acronyms, serials, and normal casing)
+        string normTitle = OcrTextProcessor.NormalizeAllCapsForTranslation(cleanEn);
+        Require(normTitle == "Occupational health and safety management system certificate",
+            $"Unexpected ALL-CAPS normalization: '{normTitle}'");
+
+        string normWithAcronym = OcrTextProcessor.NormalizeAllCapsForTranslation("ISO 45001 OCCUPATIONAL HEALTH AND SAFETY");
+        Require(normWithAcronym == "ISO 45001 occupational health and safety",
+            $"Expected ISO and 45001 preserved, got '{normWithAcronym}'");
+
+        Require(OcrTextProcessor.NormalizeAllCapsForTranslation("HTTP API JSON") == "HTTP API JSON",
+            "Short technical acronyms must stay uppercase");
+        Require(OcrTextProcessor.NormalizeAllCapsForTranslation("Normal Mixed Case Text.") == "Normal Mixed Case Text.",
+            "Normal mixed-case text must be untouched");
+
+        // 6. End-to-end SelectionTranslationService sends sentence-case to translator while preserving SourceEnglish
+        string? capturedTranslateInput = null;
+        var stubTranslator = new CapturingTranslator(req =>
+        {
+            capturedTranslateInput = req.SourceText;
+            return new TranslationResult(req.RequestId, true, "职业健康安全管理体系证书");
+        });
+        var selSvc = new SelectionTranslationService(new EcdictLocalDictionary(), stubTranslator);
+        var selRes = await selSvc.TranslateSelectionAsync(cleanEn, CancellationToken.None);
+        Require(selRes.Success && selRes.SourceEnglish == cleanEn,
+            "Popup SourceEnglish must preserve original uppercase OCR text");
+        Require(capturedTranslateInput == "Occupational health and safety management system certificate",
+            $"Translator must receive normalized sentence-case input, got '{capturedTranslateInput}'");
+    }
+
+    private sealed class CapturingTranslator : ITranslationProvider
+    {
+        private readonly Func<TranslationRequest, TranslationResult> _handler;
+        public CapturingTranslator(Func<TranslationRequest, TranslationResult> handler) => _handler = handler;
+        public string ProviderName => "CapturingStub";
+        public Task<TranslationResult> TranslateAsync(TranslationRequest request, CancellationToken cancellationToken)
+            => Task.FromResult(_handler(request));
     }
 
     private sealed class PagedStubEngine : IChineseInputEngine

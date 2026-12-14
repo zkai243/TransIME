@@ -1,9 +1,11 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
@@ -16,6 +18,9 @@ public sealed record ScreenshotCaptureResult(Bitmap CroppedBitmap, int AnchorX, 
 
 public partial class ScreenshotOverlayWindow : Window
 {
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
+
     private readonly Rectangle _virtualBoundsPhys;
     private Bitmap? _frozenDesktopBitmap;
     private bool _isDragging;
@@ -38,6 +43,29 @@ public partial class ScreenshotOverlayWindow : Window
         FullScreenGeom.Rect = new WpfRect(0, 0, Width, Height);
 
         FrozenDesktopImage.Source = BitmapToImageSource(_frozenDesktopBitmap);
+        SourceInitialized += (_, _) =>
+        {
+            // Enforce exact physical virtual-screen coverage on mixed-DPI multi-monitor setups
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                SetWindowPos(
+                    hwnd,
+                    IntPtr.Zero,
+                    _virtualBoundsPhys.Left,
+                    _virtualBoundsPhys.Top,
+                    _virtualBoundsPhys.Width,
+                    _virtualBoundsPhys.Height,
+                    SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (ActualWidth > 0 && ActualHeight > 0)
+            {
+                FullScreenGeom.Rect = new WpfRect(0, 0, ActualWidth, ActualHeight);
+            }
+        };
         Loaded += (_, _) =>
         {
             FullScreenGeom.Rect = new WpfRect(0, 0, ActualWidth, ActualHeight);
@@ -50,6 +78,16 @@ public partial class ScreenshotOverlayWindow : Window
             _frozenDesktopBitmap = null;
         };
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint uFlags);
 
     private static Bitmap CaptureVirtualDesktop(Rectangle bounds)
     {
@@ -165,10 +203,11 @@ public partial class ScreenshotOverlayWindow : Window
             return;
         }
 
-        Canvas.SetLeft(SelectionFrame, rect.X);
-        Canvas.SetTop(SelectionFrame, rect.Y);
-        SelectionFrame.Width = rect.Width;
-        SelectionFrame.Height = rect.Height;
+        // Place the 2px border outside the cutout so it never visually covers edge characters
+        Canvas.SetLeft(SelectionFrame, rect.X - 2);
+        Canvas.SetTop(SelectionFrame, rect.Y - 2);
+        SelectionFrame.Width = rect.Width + 4;
+        SelectionFrame.Height = rect.Height + 4;
         SelectionFrame.Visibility = Visibility.Visible;
 
         double scaleX = ActualWidth > 0 ? _virtualBoundsPhys.Width / ActualWidth : 1.0;

@@ -684,37 +684,44 @@ public partial class App : System.Windows.Application
             _selectionCts = new CancellationTokenSource();
             var ct = _selectionCts.Token;
 
-            _selectionPopup.ShowLoading("正在识别截图文字…", CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+            _selectionPopup.ShowLoading("正在识别截图文字…", CaptureMethod.ScreenshotOcr, shot.AnchorX, shot.AnchorY);
             try
             {
-                var ocr = await Task.Run(() => WindowsOcrService.RecognizeAsync(bmp, ct), ct);
+                Func<string, bool>? isKnownWord = _ecdict.IsLoaded
+                    ? word => _ecdict.LookupWord(word) != null
+                    : null;
+                var ocr = await Task.Run(() => WindowsOcrService.RecognizeAsync(bmp, isKnownWord, ct), ct);
                 if (ct.IsCancellationRequested) return;
 
                 if (!ocr.Success || string.IsNullOrWhiteSpace(ocr.Text))
                 {
-                    _selectionPopup.ShowCaptureError(ocr.ErrorMessage ?? "未在截图中识别到文字。", shot.AnchorX, shot.AnchorY);
-                    Log($"Screenshot OCR empty/failed: {ocr.ErrorMessage}");
+                    _selectionPopup.ShowCaptureError(
+                        ocr.ErrorMessage ?? "未在截图中识别到文字。",
+                        shot.AnchorX,
+                        shot.AnchorY,
+                        isScreenshotOcr: true);
+                    Log($"Screenshot OCR empty/failed ({ocr.Diagnostics}): {ocr.ErrorMessage}");
                     return;
                 }
 
-                _selectionPopup.ShowLoading(ocr.Text, CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+                _selectionPopup.ShowLoading(ocr.Text, CaptureMethod.ScreenshotOcr, shot.AnchorX, shot.AnchorY);
                 var result = await _selectionService.TranslateSelectionAsync(ocr.Text, ct);
                 if (!ct.IsCancellationRequested)
                 {
-                    _selectionPopup.ShowResult(result, CaptureMethod.None, shot.AnchorX, shot.AnchorY);
+                    _selectionPopup.ShowResult(result, CaptureMethod.ScreenshotOcr, shot.AnchorX, shot.AnchorY);
                     if (result.Success && _settings.EnableHistoryRecording)
                     {
                         string dir = result.Engine == SelectionSourceEngine.CloudOrMockZhToEn ? "ZH→EN" : "EN→ZH";
                         bool isWord = result.Engine == SelectionSourceEngine.LocalEcdict;
                         _historyStore?.Add(result.SourceEnglish, result.ChineseResult, dir, "OCR+" + result.Engine, isWord);
                     }
-                    Log($"Screenshot OCR+translate completed (chars={ocr.Text.Length}, success={result.Success})");
+                    Log($"Screenshot OCR+translate completed ({ocr.Diagnostics}, chars={ocr.Text.Length}, success={result.Success})");
                 }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                _selectionPopup.ShowCaptureError($"截图翻译失败：{ex.Message}", shot.AnchorX, shot.AnchorY);
+                _selectionPopup.ShowCaptureError($"截图翻译失败：{ex.Message}", shot.AnchorX, shot.AnchorY, isScreenshotOcr: true);
                 Log($"Screenshot translate error: {ex.Message}");
             }
         });
